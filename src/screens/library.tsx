@@ -57,16 +57,17 @@ function LibraryAlbumRow({ item }: { item: SehajPaathCollection }) {
       onPress={() => navigate(`/album/${item.id}`)}
     >
       <View className="flex-row items-center gap-2">
-        <View className="flex-row flex-wrap min-w-0 flex-1">
-          <Text className={cn(ui.text, subtitle, "shrink-0 max-w-full font-semibold")}>
-            {`${t("collection.sehaj_paath")} · `}
-          </Text>
-          <Text className={cn(ui.text, subtitle, "shrink-0 max-w-full font-semibold")}>
-            {scriptureName}
-          </Text>
-          <Text className={cn(ui.muted, subtitle, "shrink-0 max-w-full")}>
-            {heading}
-          </Text>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row flex-wrap">
+            <Text className={cn(ui.text, subtitle, "shrink-0 max-w-full font-semibold")}>
+              {`${t("collection.sehaj_paath")} · `}
+            </Text>
+            <Text className={cn(ui.text, subtitle, "shrink-0 max-w-full font-semibold")}>
+              {scriptureName}
+            </Text>
+          </View>
+          {/* Outside the wrap row so the reciter keeps its own line on tablets. */}
+          <Text className={cn(ui.muted, subtitle)}>{heading}</Text>
         </View>
         {downloaded ? (
           <AppIcon
