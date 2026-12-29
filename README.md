@@ -34,6 +34,9 @@ This app features complete Sehaj Paath recordings of Sri Guru Granth Sahib Ji, b
 ###### ✉️ Support & Feedback
 Your feedback is invaluable. If you encounter any issues or have suggestions for new features, please feel free to email the sevaadars at contact@opensikhapps.com.
 
+###### 🔒 Privacy
+Read our privacy policy: https://gurbaniaudioplayer.opensikhapps.com/privacy
+
 ###### 💻 Open-Source Project
 This app is fully open-source and built for the community.
 

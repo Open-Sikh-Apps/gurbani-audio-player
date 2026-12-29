@@ -61,6 +61,7 @@ import {
 import i18n from "@/i18n";
 import { usePlaybackStore } from "@/playback/status-store";
 import { usePreferencesStore } from "@/state/preferences-store";
+import { isSavedDataUnreadable } from "@/state/saved-data";
 
 // Catalogue byteSize can undershoot; 50 MB keeps enqueue from filling the last of the disk.
 const STORAGE_MARGIN_BYTES = 50 * 1024 * 1024;
@@ -2220,6 +2221,11 @@ async function runInitDownloads(): Promise<void> {
 
 /** Singleton re-attach: hydrate, bind existing UIDT jobs, then notify-kit (querying shade first used to hang). */
 export function initDownloads(): Promise<void> {
+  // The files map may be empty, so restore would stop() live jobs it cannot match.
+  // Leave them for the next launch that can read the list.
+  if (isSavedDataUnreadable()) {
+    return Promise.resolve();
+  }
   if (!initPromise) {
     initPromise = mutex.runExclusive(() => runInitDownloads()).catch((error) => {
       // Failed restore must not stick; splash/Settings should be able to retry.

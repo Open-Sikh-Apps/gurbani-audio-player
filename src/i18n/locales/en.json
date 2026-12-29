@@ -226,6 +226,10 @@
     "autoSentBody": "A crash report was sent automatically. You can email the sevaadars regarding any problems or suggestions.",
     "email": "Email"
   },
+  "savedData": {
+    "title": "Can't open your saved data",
+    "body": "Please close the app fully and open it again. If this keeps happening, free up some storage on your phone."
+  },
   "intro": {
     "title": "Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh",
     "body": "Please email the sevaadars from Settings if you have any problems or suggestions.",
