@@ -65,14 +65,14 @@ import { isSavedDataUnreadable } from "@/state/saved-data";
 
 // Catalogue byteSize can undershoot; 50 MB keeps enqueue from filling the last of the disk.
 const STORAGE_MARGIN_BYTES = 50 * 1024 * 1024;
-const NOTIFY_THROTTLE_MS = 800;
+// iOS re-posts the whole notice instead of moving a bar, so update it less often.
+const NOTIFY_THROTTLE_MS = Platform.OS === "ios" ? 3_000 : 800;
 // Android UIDT: starting more than this fails silently. iOS stays 1 always so
 // lock-screen play after a paused dump cannot run 3 CDN transfers next to AVPlayer.
 const MAX_PARALLEL_DOWNLOADS = 3;
 const PROGRESS_INTERVAL_MS = 1000;
 const PROGRESS_MIN_BYTES = 1_048_576;
 
-let pendingAlbumNoticeId: string | null = null;
 const iosIndeterminateAlbumIds = new Set<string>();
 const iosIndeterminateTrackIds = new Set<string>();
 
@@ -84,21 +84,12 @@ function iosPlaybackBusy(): boolean {
   return status.playing || status.buffering;
 }
 
-/** Percent / done-total only while paused with a live media session; else "Downloading…". */
+/** iOS suspends JS in the background unless audio plays; a count posted then would freeze. */
 function iosCanShowDownloadProgress(): boolean {
-  if (Platform.OS !== "ios") {
-    return false;
-  }
-  const status = usePlaybackStore.getState();
-  return Boolean(status.session) && !status.playing && !status.buffering;
-}
-
-function iosProgressGateFromStatus(status: {
-  session: unknown;
-  playing: boolean;
-  buffering: boolean;
-}): boolean {
-  return Boolean(status.session) && !status.playing && !status.buffering;
+  return (
+    Platform.OS === "ios" &&
+    (AppState.currentState !== "background" || iosPlaybackBusy())
+  );
 }
 
 function trackProgressPercent(trackId: string): number {
@@ -109,9 +100,8 @@ function trackProgressPercent(trackId: string): number {
   return (live.bytesDownloaded / live.bytesTotal) * 100;
 }
 
-/** Force-refresh every live shade after the iOS progress gate flips. */
+/** Force-refresh every live shade when iosCanShowDownloadProgress may have changed. */
 function refreshLiveDownloadNotices(): void {
-  pendingAlbumNoticeId = null;
   for (const notice of [...liveNotices.values()]) {
     if (notice.kind === "album") {
       void notifyAlbum(notice.albumId, true);
@@ -133,21 +123,6 @@ function refreshLiveDownloadNotices(): void {
 
 function maxParallelDownloads(): number {
   return Platform.OS === "ios" ? 1 : MAX_PARALLEL_DOWNLOADS;
-}
-
-function hasUnheldLeftover(): boolean {
-  const held = playbackHeldTrackIds();
-  return inFlightDownloadFiles().some((file) => !held.has(file.trackId));
-}
-
-function notifyDownloadsPausedForPlayback(): void {
-  if (inFlightDownloadFiles().length === 0 || hasUnheldLeftover()) {
-    return;
-  }
-  useDownloadStore.getState().showSnackbar({
-    kind: "pausedForPlayback",
-    count: 0,
-  });
 }
 
 // Init, enqueue, and cancel share native job ids; overlapping calls would double-start.
@@ -193,6 +168,7 @@ const liveNotices = new Map<string, LiveNotice>();
 // createDownloadTask().start() would cleanupStaleState and delete the partial.
 const reattachedPaused = new Map<string, DownloadTask>();
 let iosSessionWarmed = false;
+let appliedWifiOnly: boolean | null = null;
 let drainRunning = false;
 let iosDumpingToNative = false;
 let languageHooked = false;
@@ -317,8 +293,15 @@ function iosTaskHasSavedProgress(task: DownloadTask, trackId: string): boolean {
   return onDisk != null && onDisk > 0;
 }
 
-function applyCellularPolicy(): void {
+/** Returns true when the native config was (re)applied. */
+function applyCellularPolicy(): boolean {
   const wifiOnly = usePreferencesStore.getState().wifiOnlyDownloads !== false;
+  // iOS setConfig rebuilds the URLSession, which cancels running jobs and can drop
+  // the next start(). Doing that on every enqueue left downloads stuck at 0 bytes.
+  if (Platform.OS === "ios" && appliedWifiOnly === wifiOnly) {
+    return false;
+  }
+  appliedWifiOnly = wifiOnly;
   setConfig({
     allowsCellularAccess: !wifiOnly,
     progressInterval: PROGRESS_INTERVAL_MS,
@@ -336,11 +319,22 @@ function applyCellularPolicy(): void {
       enabled: false,
     },
   });
+  return true;
 }
 
 /** Settings Wi-Fi toggle must reach jobs already running, not only the next enqueue. */
 export function syncDownloaderCellularPolicy(): void {
-  applyCellularPolicy();
+  const applied = applyCellularPolicy();
+  if (!applied || Platform.OS !== "ios" || liveTasks.size === 0) {
+    return;
+  }
+  // The rebuild above cancelled these; queue them again or they hold the only slot.
+  void mutex.runExclusive(async () => {
+    for (const trackId of [...liveTasks.keys()]) {
+      await stopAndRequeueLive(trackId);
+    }
+    enqueueLeftoverInFlight();
+  });
 }
 
 function confirm(title: string, body: string, ok: string): Promise<boolean> {
@@ -411,48 +405,6 @@ export function isCurrentlyPlayingTrack(trackId: string): boolean {
   return (
     (status.playing || status.buffering) && status.currentTrackId === trackId
   );
-}
-
-// Nitro keeps the current item plus `gaplessPreloadCount` (3) upcoming AVPlayer
-// items. URLSession of those same CDN URLs often never ticks while they buffer.
-function playbackHeldTrackIds(
-  status = usePlaybackStore.getState(),
-): Set<string> {
-  const ids = new Set<string>();
-  if (Platform.OS !== "ios") {
-    return ids;
-  }
-  if ((!status.playing && !status.buffering) || !status.session) {
-    return ids;
-  }
-  const index = status.currentIndex;
-  if (index < 0) {
-    return ids;
-  }
-  const last = Math.min(status.session.tracks.length, index + 1 + 3);
-  for (let i = index; i < last; i += 1) {
-    const id = status.session.tracks[i]?.id;
-    if (id) {
-      ids.add(id);
-    }
-  }
-  return ids;
-}
-
-/** True when this track’s download is deferred for the iOS gapless window. */
-export function isTrackDownloadHeldForPlayback(
-  trackId: string,
-  status = usePlaybackStore.getState(),
-): boolean {
-  return playbackHeldTrackIds(status).has(trackId);
-}
-
-function shouldDeferForPlayback(item: PumpItem): boolean {
-  if (Platform.OS !== "ios" || !iosPlaybackBusy()) {
-    return false;
-  }
-  // Never URLSession the gapless window (current + next 3) while AVPlayer holds it.
-  return playbackHeldTrackIds().has(item.trackId);
 }
 
 export function playableUrlFor(
@@ -657,10 +609,8 @@ async function notifyAlbum(albumId: string, force = false): Promise<void> {
   if (total === 0) {
     return;
   }
-  // Idle (no session / JS suspended) or playing: one "Downloading…" post — a
-  // frozen done/total looks stuck. Percent resumes when paused with a session.
+  // JS is about to be suspended: one "Downloading…" post, a frozen count looks stuck.
   if (Platform.OS === "ios" && !iosCanShowDownloadProgress()) {
-    pendingAlbumNoticeId = albumId;
     if (iosIndeterminateAlbumIds.has(albumId) && !force) {
       return;
     }
@@ -698,10 +648,13 @@ async function notifyAlbum(albumId: string, force = false): Promise<void> {
     title: displayTitle,
     percent,
   });
+  const count = i18n.t("download.notificationAlbumBody", { done, total });
   await showProgressNotification({
     id,
     title: displayTitle,
-    body: i18n.t("download.notificationAlbumBody", { done, total }),
+    // iOS has no progress bar, and parts handed over on lock download together,
+    // so the count alone can stand still for minutes.
+    body: Platform.OS === "ios" ? `${count} · ${Math.round(percent)}%` : count,
     percent,
     albumId,
   });
@@ -717,7 +670,7 @@ async function notifyTrack(
 ): Promise<void> {
   const id = trackNotificationId(trackId);
   let notificationTitle: string;
-  if (Platform.OS === "ios") {
+  if (Platform.OS === "ios" && reciterName) {
     notificationTitle = `${title} · ${reciterName}`;
   } else {
     notificationTitle = title;
@@ -927,7 +880,12 @@ function armSlotWatchdog(item: PumpItem): void {
     // e28e17a Android only frees the slot (20s). iOS stop()+restart at 8s was
     // for AVPlayer-held CDN URLs that never tick — tearing those jobs down
     // while AVPlayer is live freezes Now Playing (~6–10s into the stream).
-    if (iosPlaybackBusy() || playbackHeldTrackIds().has(trackId)) {
+    if (iosPlaybackBusy()) {
+      // No response yet: free the slot only, the job stays alive and can still finish.
+      // Once it has begun it is just slow, so keep it 1-wide.
+      if (!live || live.bytesTotal <= 0) {
+        resolveSettleWaiter(trackId);
+      }
       return;
     }
     if (stillQueued(item)) {
@@ -992,17 +950,6 @@ async function drainPump(): Promise<void> {
         reattachedPaused.delete(item.trackId);
         continue;
       }
-      if (Platform.OS === "ios" && shouldDeferForPlayback(item)) {
-        pumpQueue.push(item);
-        if (pumpQueue.some((queued) => !playbackHeldTrackIds().has(queued.trackId))) {
-          continue;
-        }
-        if (startedByPump.size > 0) {
-          await waitForPumpSlot();
-          continue;
-        }
-        break;
-      }
       const paused = reattachedPaused.get(item.trackId);
       if (paused) {
         reattachedPaused.delete(item.trackId);
@@ -1054,13 +1001,8 @@ async function drainPump(): Promise<void> {
       }
       return;
     }
-    // Do not spin while offline or while only AVPlayer-held tracks remain and
-    // nothing is pumping — pause / track change / the 5s scan re-enters drainPump.
-    const onlyHeldLeft =
-      startedByPump.size === 0 &&
-      pumpQueue.length > 0 &&
-      pumpQueue.every((queued) => shouldDeferForPlayback(queued));
-    if (pumpQueue.length > 0 && isOnline() && !onlyHeldLeft) {
+    // Do not spin while offline; wifi-on re-enters drainPump.
+    if (pumpQueue.length > 0 && isOnline()) {
       void drainPump();
     }
   }
@@ -1111,15 +1053,12 @@ function handOffPumpItemToNative(item: PumpItem, occupyPumpSlot = true): void {
 /**
  * Hand leftover JS queue to URLSession before lock freezes JS.
  * Only `background` — Control Center wifi (`inactive`) after a kill used to
- * dump the whole album and native-crashed. While playing, skip the gapless
- * window. Do not occupy JS pump slots so pause can still start held rows.
+ * dump the whole album and native-crashed. Do not occupy JS pump slots.
  */
 async function startRemainingIosDownloadsNow(): Promise<void> {
   if (Platform.OS !== "ios" || !isOnline() || !iosBackgrounded()) {
     return;
   }
-  const held = iosPlaybackBusy() ? playbackHeldTrackIds() : new Set<string>();
-  const deferred: PumpItem[] = [];
   suppressDownloadNotices = true;
   try {
     while (pumpQueue.length > 0 && iosBackgrounded() && isOnline()) {
@@ -1131,10 +1070,6 @@ async function startRemainingIosDownloadsNow(): Promise<void> {
         reattachedPaused.delete(item.trackId);
         continue;
       }
-      if (held.has(item.trackId)) {
-        deferred.push(item);
-        continue;
-      }
       if (liveTasks.has(item.trackId)) {
         continue;
       }
@@ -1142,12 +1077,9 @@ async function startRemainingIosDownloadsNow(): Promise<void> {
     }
   } finally {
     suppressDownloadNotices = false;
-    pumpQueue.push(...deferred);
   }
-  if (!iosPlaybackBusy() || hasUnheldLeftover()) {
-    for (const albumId of albumBatches.keys()) {
-      void notifyAlbum(albumId);
-    }
+  for (const albumId of albumBatches.keys()) {
+    void notifyAlbum(albumId);
   }
 }
 
@@ -1435,11 +1367,9 @@ export async function enqueueDownloads(
     if (mode === "batch" && albumId) {
       void notifyAlbum(albumId);
       useDownloadStore.getState().showSnackbar(
-        Platform.OS === "ios" && iosPlaybackBusy() && !hasUnheldLeftover()
-          ? { kind: "pausedForPlayback", count: pending.length }
-          : alreadyBatch
-            ? { kind: "addedTracks", count: pending.length }
-            : { kind: "startedTracks", count: pending.length },
+        alreadyBatch
+          ? { kind: "addedTracks", count: pending.length }
+          : { kind: "startedTracks", count: pending.length },
       );
       return alreadyBatch ? "added" : "started";
     }
@@ -1454,11 +1384,7 @@ export async function enqueueDownloads(
         true,
       );
     }
-    useDownloadStore.getState().showSnackbar(
-      Platform.OS === "ios" && iosPlaybackBusy() && !hasUnheldLeftover()
-        ? { kind: "pausedForPlayback", count: 1 }
-        : { kind: "startedTrack", count: 1 },
-    );
+    useDownloadStore.getState().showSnackbar({ kind: "startedTrack", count: 1 });
     return "started";
   });
 }
@@ -1856,23 +1782,6 @@ async function stopAndRequeueLive(trackId: string): Promise<void> {
   }
 }
 
-/** Drop URLSession jobs that just entered the gapless window. */
-async function trimIosDownloadsForPlayback(): Promise<void> {
-  const held = playbackHeldTrackIds();
-  for (const trackId of [...liveTasks.keys()]) {
-    if (held.has(trackId)) {
-      await stopAndRequeueLive(trackId);
-    }
-  }
-  enqueueLeftoverInFlight();
-  notifyDownloadsPausedForPlayback();
-  if (hasUnheldLeftover()) {
-    for (const albumId of albumBatches.keys()) {
-      void notifyAlbum(albumId);
-    }
-  }
-}
-
 async function kickIosDownloadsAfterPlayback(): Promise<void> {
   while (slotWaiters.length > 0 && startedByPump.size < maxParallelDownloads()) {
     slotWaiters.shift()?.();
@@ -1934,6 +1843,9 @@ function hookDownloadResumeOnActive(): void {
     appStateHooked = true;
     AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        if (Platform.OS === "ios") {
+          refreshLiveDownloadNotices();
+        }
         if (Platform.OS === "ios" && iosPlaybackBusy()) {
           enqueueLeftoverInFlight();
           return;
@@ -1957,7 +1869,7 @@ function hookDownloadResumeOnActive(): void {
             void drainPump();
           }
         });
-        // Idle / playing: JS will suspend — leave "Downloading…" not a frozen count.
+        // No audio: JS will suspend — leave "Downloading…" not a frozen count.
         if (!iosCanShowDownloadProgress() && liveNotices.size > 0) {
           refreshLiveDownloadNotices();
         }
@@ -1986,26 +1898,15 @@ function hookDownloadResumeOnActive(): void {
       usePlaybackStore.subscribe((state, prev) => {
         const wasBusy = prev.playing || prev.buffering;
         const isBusy = state.playing || state.buffering;
-        const wasCanShow = iosProgressGateFromStatus(prev);
-        const canShow = iosProgressGateFromStatus(state);
-        if (!wasBusy && isBusy) {
-          void mutex.runExclusive(async () => {
-            await trimIosDownloadsForPlayback();
-          });
-        }
         if (wasBusy && !isBusy) {
           flushDeferredDownloadsPersist();
           void mutex.runExclusive(async () => {
             await kickIosDownloadsAfterPlayback();
           });
         }
-        // Shade body: percent / done-total only when paused with a live session.
-        if (wasCanShow !== canShow && liveNotices.size > 0) {
+        // Pausing or playing from the lock screen decides whether JS stays alive.
+        if (wasBusy !== isBusy && iosBackgrounded() && liveNotices.size > 0) {
           refreshLiveDownloadNotices();
-        } else if (!wasCanShow && canShow && pendingAlbumNoticeId) {
-          const albumId = pendingAlbumNoticeId;
-          pendingAlbumNoticeId = null;
-          void notifyAlbum(albumId, true);
         }
         if (state.currentTrackId === prev.currentTrackId) {
           return;
@@ -2014,13 +1915,9 @@ function hookDownloadResumeOnActive(): void {
           return;
         }
         if (isBusy) {
-          // Gapless window moved; drop jobs that are now current/next 3.
-          void mutex.runExclusive(async () => {
-            await trimIosDownloadsForPlayback();
-          });
           return;
         }
-        // AVPlayer released the previous item; start the leftover playback-window jobs.
+        // Not playing, so stalled jobs can be stopped and restarted safely.
         void resumeStalledDownloads();
       });
     }
@@ -2041,7 +1938,7 @@ function hookDownloadResumeOnActive(): void {
     void scanInFlightCompletions();
     if (Platform.OS === "ios") {
       if (iosPlaybackBusy()) {
-        if (startedByPump.size === 0 && hasUnheldLeftover()) {
+        if (startedByPump.size === 0) {
           enqueueLeftoverInFlight();
         }
         return;

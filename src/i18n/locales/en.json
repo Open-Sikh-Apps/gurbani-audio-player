@@ -190,8 +190,6 @@
     "startedTracks_other": "Downloading {{count}} parts",
     "addedTracks_one": "Added {{count}} part to the download",
     "addedTracks_other": "Added {{count}} parts to the download",
-    "pausedWhilePlaying": "Downloads paused while playing",
-    "pausedWhilePlayingTrack": "Download paused",
     "notificationChannel": "Downloads",
     "notificationAlbum": "Downloading album",
     "notificationAlbumBody": "{{done}} of {{total}} parts",
