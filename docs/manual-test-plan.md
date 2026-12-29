@@ -20,6 +20,7 @@ Phase 6 Cloud sync and Phase 7 share/App Links **JS** are not in this binary. Na
 
 - [x] Three-step wizard: language → Simple mode → notifications, then the system permission prompt.
 - [x] After wizard, first Home shows the Fateh intro. **OK only** (no Email / Not now). Dismiss once; it must not return.
+- [ ] **Android:** on the battery step tap **Open app settings**, then come back. Home opens with the Fateh intro. Repeat with **Skip**.
 - [x] Intro copy mentions Settings for later email.
 
 **Existing user (upgrade / already past wizard):**

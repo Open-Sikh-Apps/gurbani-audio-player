@@ -101,6 +101,9 @@ function HomeAlbumRow({ album }: { album: SehajPaathCollection }) {
   );
 }
 
+// Per launch, not persisted: a remount must not stack dialogs, but a lost one can show next launch.
+let introAlertRequested = false;
+
 export function HomeScreen() {
   const { t } = useTranslation();
   const { body, title } = useChrome();
@@ -121,13 +124,13 @@ export function HomeScreen() {
   );
 
   useEffect(() => {
-    if (hasSeenIntroFeedback) {
+    if (hasSeenIntroFeedback || introAlertRequested) {
       return;
     }
-    // Mark seen before the alert so a remount cannot stack dialogs.
-    markIntroFeedbackSeen();
+    introAlertRequested = true;
     Alert.alert(t("intro.title"), t("intro.body"), [
-      { text: t("intro.dismiss") },
+      // Only OK counts as seen; Android can drop an alert without showing it.
+      { text: t("intro.dismiss"), onPress: markIntroFeedbackSeen },
     ]);
   }, [hasSeenIntroFeedback, markIntroFeedbackSeen, t]);
 
