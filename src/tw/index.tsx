@@ -95,6 +95,17 @@ function gurmukhiFace(
   return { className: "font-gurmukhi", fontFamily: "NotoSansGurmukhi-Regular" };
 }
 
+const GURMUKHI_LINE_HEIGHT = 1.625;
+
+/** `leading-relaxed` works on web only; react-native-css resolves it to no line height on native. */
+function gurmukhiLineHeight(style: unknown): TextStyle {
+  const fontSize = StyleSheet.flatten(style as TextStyle)?.fontSize;
+  // Nested text without its own size keeps the parent's line height.
+  return typeof fontSize === "number"
+    ? { lineHeight: Math.round(fontSize * GURMUKHI_LINE_HEIGHT) }
+    : {};
+}
+
 export const Text = (props: CssTextProps) => {
   const locale = useResolvedLocale();
   const regular = fontFamilyForLocale(locale);
@@ -124,6 +135,7 @@ export const Text = (props: CssTextProps) => {
       { className: "style" },
     ) as React.ReactElement<CssTextProps>;
     return withPinnedFontFamily(element, face.fontFamily, {
+      ...gurmukhiLineHeight(element.props.style),
       paddingBottom: 4,
       paddingEnd: 8,
     });
@@ -150,6 +162,7 @@ export const Text = (props: CssTextProps) => {
       element.props.style,
       {
         fontFamily,
+        ...gurmukhiLineHeight(element.props.style),
         paddingBottom: 4,
         paddingEnd: 8,
       },
