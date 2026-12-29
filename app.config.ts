@@ -87,8 +87,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: "./assets/android-icon-foreground.png",
         backgroundColor: palette.light.bg,
       },
-      // Shared https links belong to the store app; preview only has its own scheme.
-      ...(variant === "preview"
+      // Only the store app opens shared https links. Dev and preview open through their own schemes.
+      ...(variant !== "production"
         ? {}
         : {
             intentFilters: [
@@ -98,7 +98,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
                 data: [
                   {
                     scheme: "https",
-                    host: variant === "development" ? "gurbaniaudioplayer-dev.opensikhapps.com" : "gurbaniaudioplayer.opensikhapps.com",
+                    host: "gurbaniaudioplayer.opensikhapps.com",
                     pathPrefix: "/a",
                   },
                 ],
