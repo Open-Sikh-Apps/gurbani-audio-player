@@ -28,7 +28,6 @@ import {
   enqueueDownloads,
   fileKey,
   isCurrentlyPlayingTrack,
-  isTrackDownloadHeldForPlayback,
   isTrackDownloaded,
   isTrackDownloading,
   removeDownloadedTracks,
@@ -234,9 +233,6 @@ function AlbumTrackRow({
   const key = fileKey(item.id, url);
   const file = useDownloadStore((state) => state.files[key]);
   const trackProgress = useDownloadStore((state) => state.progress[item.id]);
-  const downloadHeld = usePlaybackStore((state) =>
-    isTrackDownloadHeldForPlayback(item.id, state),
-  );
   const active = usePlaybackStore(
     (state) =>
       state.session?.albumId === albumId && state.currentTrackId === item.id,
@@ -253,9 +249,7 @@ function AlbumTrackRow({
     item.durationSec != null ? formatDuration(item.durationSec) : null;
   let sublabel = durationLabel;
   if (downloading) {
-    if (downloadHeld) {
-      sublabel = t("download.pausedWhilePlayingTrack");
-    } else if (file?.mode === "single") {
+    if (file?.mode === "single") {
       const percent =
         trackProgress && trackProgress.bytesTotal > 0
           ? Math.max(

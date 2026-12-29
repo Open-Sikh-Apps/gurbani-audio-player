@@ -14,6 +14,7 @@ import {
   fetchRemoteVersion,
 } from "@/catalogue/fetch-remote";
 import { assertCachedCatalogue } from "@/catalogue/parse-catalogue";
+import { reportSaveFailure } from "@/crash/report";
 import { isOnline } from "@/downloads/network";
 import type { Catalogue } from "@/types/catalogue";
 
@@ -93,7 +94,12 @@ export const useCatalogueStore = create<CatalogueStore>((set, get) => ({
         signal,
       );
       // Persist the raw payload (pre-CDN rewrite) so the next cold start can hydrate offline.
-      writeCachedCatalogue(payload, catalogue.version);
+      try {
+        writeCachedCatalogue(payload, catalogue.version);
+      } catch (error) {
+        // Still show it below; the next launch downloads and saves it again.
+        reportSaveFailure("catalogue", error);
+      }
       set({
         catalogue: resolveCatalogueMedia(catalogue),
         status: "idle",

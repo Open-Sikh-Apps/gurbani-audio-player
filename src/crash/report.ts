@@ -11,3 +11,15 @@ export async function reportOtaFetchFailure(error: unknown): Promise<void> {
   }
   Sentry.captureException(error, { extra: { otaLogs } });
 }
+
+let saveFailureReported = false;
+
+/** Once per process: when storage is broken every later save fails too and would flood Sentry. */
+export function reportSaveFailure(store: string, error: unknown): void {
+  if (saveFailureReported) {
+    return;
+  }
+  saveFailureReported = true;
+  // Do not add free disk space: Apple's declared reasons forbid sending it off the device.
+  Sentry.captureException(error, { extra: { store } });
+}

@@ -10,6 +10,7 @@
         "buildType": "apk"
       },
       "env": {
+        "APP_VARIANT": "preview",
         "EXPO_PUBLIC_CATALOGUE_BASE_URL": "https://cataloguegurbaniaudioplayer.opensikhapps.com",
         "EXPO_PUBLIC_MEDIA_BASE_URL": "https://gurbaniaudioplayerfiles.opensikhapps.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://8967340067fe0528ea3e236871e4a117@o4512009396224000.ingest.us.sentry.io/4512009405136896",
@@ -20,6 +21,9 @@
     "production": {
       "extends": "preview",
       "distribution": "store",
+      "env": {
+        "APP_VARIANT": "production"
+      },
       "android": {
         "buildType": "app-bundle"
       }

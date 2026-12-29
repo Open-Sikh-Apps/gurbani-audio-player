@@ -173,6 +173,8 @@ export async function showProgressNotification(options: {
       smallIcon: "notification_icon",
     },
     ios: {
+      // Updates must not light up the lock screen.
+      interruptionLevel: "passive",
       foregroundPresentationOptions: {
         // Shade list only — a banner would steal focus during playback.
         banner: false,

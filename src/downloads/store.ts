@@ -24,6 +24,8 @@ type DownloadsState = {
   upsertFiles: (files: DownloadFile[]) => void;
   patchFile: (key: string, patch: Partial<DownloadFile>) => void;
   removeFile: (key: string) => void;
+  /** One write for the whole list; per-row removal rewrites the full map every time. */
+  removeInFlight: () => void;
   setProgress: (trackId: string, progress: TrackProgress | null) => void;
   setBatch: (albumId: string, snapshot: AlbumBatchSnapshot | null) => void;
   showSnackbar: (snackbar: Omit<DownloadSnackbar, "id">) => void;
@@ -229,6 +231,17 @@ export const useDownloadStore = create<DownloadsState>()(
         const files = { ...get().files };
         delete files[key];
         set({ files, ...indexesFromFiles(files) });
+      },
+      removeInFlight: () => {
+        const files = Object.fromEntries(
+          Object.entries(get().files).filter(([, file]) => !isInFlight(file.status)),
+        );
+        set({
+          files,
+          ...indexesFromFiles(files),
+          progress: {},
+          batches: batchSnapshotsFromFiles(files),
+        });
       },
       setProgress: (trackId, progress) =>
         set((state) => {

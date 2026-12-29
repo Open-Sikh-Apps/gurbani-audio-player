@@ -28,7 +28,6 @@ export {
   enqueueDownloads,
   initDownloads,
   isCurrentlyPlayingTrack,
-  isTrackDownloadHeldForPlayback,
   isTrackInQueue,
   playableUrlFor,
   pruneOrphans,

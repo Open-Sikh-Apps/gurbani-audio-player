@@ -13,6 +13,7 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
@@ -21,6 +22,11 @@ expo-env.d.ts
 # Play upload keystore (local EAS credentials; never commit)
 credentials.json
 credentials/
+
+# Google / Firebase service account keys
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
 
 # Metro
 .metro-health-check*
@@ -37,6 +43,9 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+.env.development
+.env.preview
+.env.production
 .env.sentry-build-plugin
 
 # Firebase native config (drop in locally before a native build)
@@ -44,6 +53,8 @@ google-services.json
 GoogleService-Info.plist
 google-services-dev.json
 GoogleService-Info-dev.plist
+google-services-preview.json
+GoogleService-Info-preview.plist
 
 # typescript
 *.tsbuildinfo
@@ -65,7 +76,7 @@ dist-update/
 .wrangler
 
 temp
-build-ios.ipa
+build-*.ipa
 
 other-assets/
 

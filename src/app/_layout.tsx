@@ -31,7 +31,9 @@ import {
   restoreLastSession,
   setRemotePrimary as applyRemotePrimary,
 } from "@/playback";
+import { SavedDataUnreadableScreen } from "@/screens/saved-data-unreadable";
 import { usePreferencesStore } from "@/state/preferences-store";
+import { isSavedDataUnreadable } from "@/state/saved-data";
 import { waitAppPersisted } from "@/state/wait-persisted";
 import { clearStaleIosAuth } from "@/native/ios-fresh-install";
 import { applyPendingAppUpdate, probeAppUpdate } from "@/updates/check";
@@ -130,7 +132,12 @@ export default function RootLayout() {
       try {
         await waitAppPersisted();
         // Keychain outlives delete+reinstall; MMKV does not. Wizard-not-done means a fresh sandbox.
-        if (Platform.OS === "ios" && !usePreferencesStore.getState().hasCompletedWizard) {
+        // Broken storage can look the same for a returning user; do not sign them out.
+        if (
+          Platform.OS === "ios" &&
+          !usePreferencesStore.getState().hasCompletedWizard &&
+          !isSavedDataUnreadable()
+        ) {
           void clearStaleIosAuth();
         }
         await hydrateCatalogue();
@@ -265,41 +272,48 @@ export default function RootLayout() {
           {ready ? (
             <OfflineChrome>
               <View className={cn("flex-1", ui.page)}>
-                <PlaybackKeepAwake />
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                  }}
-                >
-                  <Stack.Protected guard={!hasCompletedWizard}>
-                    <Stack.Screen name="wizard" />
-                  </Stack.Protected>
-                  <Stack.Protected guard={hasCompletedWizard}>
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen
-                      name="settings"
-                      options={{
-                        presentation: "fullScreenModal",
+                {/* Nothing could be saved, and the wizard would look like all data was lost. */}
+                {isSavedDataUnreadable() ? (
+                  <SavedDataUnreadableScreen />
+                ) : (
+                  <>
+                    <PlaybackKeepAwake />
+                    <Stack
+                      screenOptions={{
                         headerShown: false,
                       }}
-                    />
-                    <Stack.Screen
-                      name="now-playing"
-                      options={{
-                        presentation: "fullScreenModal",
-                        headerShown: false,
-                      }}
-                    />
-                    <Stack.Screen
-                      name="bookmarks"
-                      options={{
-                        presentation: "fullScreenModal",
-                        headerShown: false,
-                      }}
-                    />
-                  </Stack.Protected>
-                </Stack>
-                <FlushNotificationOpens />
+                    >
+                      <Stack.Protected guard={!hasCompletedWizard}>
+                        <Stack.Screen name="wizard" />
+                      </Stack.Protected>
+                      <Stack.Protected guard={hasCompletedWizard}>
+                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen
+                          name="settings"
+                          options={{
+                            presentation: "fullScreenModal",
+                            headerShown: false,
+                          }}
+                        />
+                        <Stack.Screen
+                          name="now-playing"
+                          options={{
+                            presentation: "fullScreenModal",
+                            headerShown: false,
+                          }}
+                        />
+                        <Stack.Screen
+                          name="bookmarks"
+                          options={{
+                            presentation: "fullScreenModal",
+                            headerShown: false,
+                          }}
+                        />
+                      </Stack.Protected>
+                    </Stack>
+                    <FlushNotificationOpens />
+                  </>
+                )}
                 <DownloadToastBridge />
                 <CrashLastRunNotice />
                 <OtaApplyingOverlay />

@@ -1,6 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
-import { Linking, Platform } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  AppState,
+  Linking,
+  Platform,
+  type NativeEventSubscription,
+} from "react-native";
 
 import { requestDownloadNotificationPermission } from "@/downloads";
 import { AppToastSlot } from "@/feedback/toast";
@@ -25,6 +30,26 @@ export function WizardScreen() {
 
   const finishWizard = () => {
     completeWizard({ locale, simpleMode });
+  };
+
+  const settingsReturnSub = useRef<NativeEventSubscription | null>(null);
+  useEffect(() => () => settingsReturnSub.current?.remove(), []);
+
+  // Finish on return, not on tap: Home would mount behind system settings, and React Native
+  // on Android drops an Alert raised while the app is paused, so the intro never showed.
+  const openBatterySettings = async () => {
+    settingsReturnSub.current?.remove();
+    settingsReturnSub.current = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        finishWizard();
+      }
+    });
+    try {
+      await Linking.openSettings();
+    } catch {
+      // Settings never opened, so there is no return to wait for.
+      finishWizard();
+    }
   };
 
   return (
@@ -214,8 +239,7 @@ export function WizardScreen() {
               )}
               // OEM battery pages are not reliably deep-linkable; open app settings instead.
               onPress={() => {
-                void Linking.openSettings();
-                finishWizard();
+                void openBatterySettings();
               }}
             >
               <Text className={cn("font-semibold", ui.accentFg, text)}>

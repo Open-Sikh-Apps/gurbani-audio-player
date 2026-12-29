@@ -4,7 +4,6 @@ export type UiLocale = {
     languageCode: string;
     script?: string;
     fontFamily?: string;
-    fontFamilyBold?: string;
   };
   
   export const FALLBACK_LOCALE = "en";
@@ -22,7 +21,6 @@ export type UiLocale = {
       nativeName: "ਪੰਜਾਬੀ",
       languageCode: "pa",
       fontFamily: "NotoSansGurmukhi",
-      fontFamilyBold: "NotoSansGurmukhi-Bold",
     },
   ];
   
