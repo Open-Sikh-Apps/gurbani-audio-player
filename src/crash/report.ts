@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/react-native";
-import { Paths } from "expo-file-system";
 import * as Updates from "expo-updates";
 
 /** fetchUpdateAsync also surfaces as an unhandled native rejection; this is the handled copy. */
@@ -21,12 +20,6 @@ export function reportSaveFailure(store: string, error: unknown): void {
     return;
   }
   saveFailureReported = true;
-  let freeBytes: number | null = null;
-  try {
-    // Tells a full disk apart from files iOS still has locked.
-    freeBytes = Paths.availableDiskSpace;
-  } catch {
-    // Still report the save failure without it.
-  }
-  Sentry.captureException(error, { extra: { store, freeBytes } });
+  // Do not add free disk space: Apple's declared reasons forbid sending it off the device.
+  Sentry.captureException(error, { extra: { store } });
 }
