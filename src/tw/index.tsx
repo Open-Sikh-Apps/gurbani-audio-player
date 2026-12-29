@@ -106,6 +106,11 @@ function gurmukhiLineHeight(style: unknown): TextStyle {
     : {};
 }
 
+/** Sits inside the css element, which may wrap it in a context provider and hide the resolved style. */
+function GurmukhiText({ style, ...rest }: React.ComponentProps<typeof RNText>) {
+  return <RNText {...rest} style={[style, gurmukhiLineHeight(style)]} />;
+}
+
 export const Text = (props: CssTextProps) => {
   const locale = useResolvedLocale();
   const regular = fontFamilyForLocale(locale);
@@ -122,7 +127,7 @@ export const Text = (props: CssTextProps) => {
   if (Platform.OS === "ios" && regular) {
     const face = gurmukhiFace(className, incomingWeight);
     const element = useTwCssElement(
-      RNText,
+      GurmukhiText,
       {
         ...props,
         className: cn(
@@ -135,14 +140,13 @@ export const Text = (props: CssTextProps) => {
       { className: "style" },
     ) as React.ReactElement<CssTextProps>;
     return withPinnedFontFamily(element, face.fontFamily, {
-      ...gurmukhiLineHeight(element.props.style),
       paddingBottom: 4,
       paddingEnd: 8,
     });
   }
   const fontFamily = useBold && bold ? bold : regular;
   const element = useTwCssElement(
-    RNText,
+    regular ? GurmukhiText : RNText,
     {
       ...props,
       className: regular
@@ -162,7 +166,6 @@ export const Text = (props: CssTextProps) => {
       element.props.style,
       {
         fontFamily,
-        ...gurmukhiLineHeight(element.props.style),
         paddingBottom: 4,
         paddingEnd: 8,
       },
