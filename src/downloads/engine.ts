@@ -1214,6 +1214,10 @@ async function finishTask(
     return;
   }
   if (meta.mode === "batch") {
+    // Cancelled while this track was finishing: the album is gone, not complete.
+    if (!albumBatches.get(meta.albumId)?.pending.has(meta.trackId)) {
+      return;
+    }
     const batchTitle =
       albumBatches.get(meta.albumId)?.title ||
       i18n.t("download.notificationAlbum");
@@ -2011,6 +2015,15 @@ async function attachExistingTasks(
       unknown.push(task);
       continue;
     }
+    const rows = filesForTrack(meta.trackId);
+    // An update cancelled it but the native job outlived the reload.
+    if (rows.length === 0 && useDownloadStore.persist.hasHydrated()) {
+      unknown.push(task);
+      continue;
+    }
+    const wasInFlight = rows.some(
+      (row) => row.status === "queued" || row.status === "downloading",
+    );
     const copy = localizedTrackNotice(meta.trackId, meta.albumId, meta.trackId);
     if (
       nativeTaskFinished(task) ||
@@ -2028,18 +2041,21 @@ async function attachExistingTasks(
         "completed",
         task.bytesDownloaded,
       );
-      completedNotices.set(
-        meta.mode === "batch"
-          ? albumNotificationId(meta.albumId)
-          : trackNotificationId(meta.trackId),
-        {
-          title:
-            meta.mode === "batch"
-              ? localizedAlbumNoticeTitle(meta.albumId)
-              : copy.title,
-          albumId: meta.albumId,
-        },
-      );
+      // Native can still list a track that finished in an earlier run.
+      if (wasInFlight) {
+        completedNotices.set(
+          meta.mode === "batch"
+            ? albumNotificationId(meta.albumId)
+            : trackNotificationId(meta.trackId),
+          {
+            title:
+              meta.mode === "batch"
+                ? localizedAlbumNoticeTitle(meta.albumId)
+                : copy.title,
+            albumId: meta.albumId,
+          },
+        );
+      }
       if (nativeTaskFinished(task) && !nativeTaskPaused(task)) {
         void releaseNativeTask(task);
       }
