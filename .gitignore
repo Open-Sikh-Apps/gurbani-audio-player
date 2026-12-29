@@ -44,6 +44,8 @@ google-services.json
 GoogleService-Info.plist
 google-services-dev.json
 GoogleService-Info-dev.plist
+google-services-preview.json
+GoogleService-Info-preview.plist
 
 # typescript
 *.tsbuildinfo
@@ -65,7 +67,7 @@ dist-update/
 .wrangler
 
 temp
-build-ios.ipa
+build-*.ipa
 
 other-assets/
 

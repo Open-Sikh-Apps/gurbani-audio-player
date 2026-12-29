@@ -441,4 +441,6 @@ npm run build:ios:production
 eas submit --platform ios --path ./build-ios.ipa --profile production
 ```
 
+The preview app for OTA testing is `build:ios:preview`; see [preview-app.md](./preview-app.md).
+
 Android still has `build:android:preview` / `build:android:production`. iOS production is `build:ios:production` (`./build-ios.ipa`).
