@@ -71,7 +71,3 @@ export function fontFamilyForLocale(code: string): string | undefined {
   }
   return family;
 }
-
-export function fontFamilyBoldForLocale(code: string): string | undefined {
-  return getUiLocale(code)?.fontFamilyBold;
-}

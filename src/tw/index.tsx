@@ -18,7 +18,7 @@ import {
   useNativeVariable as useFunctionalVariable,
 } from "react-native-css";
 
-import { fontFamilyForLocale, fontFamilyBoldForLocale } from "@/i18n/locales";
+import { fontFamilyForLocale } from "@/i18n/locales";
 import { useResolvedLocale } from "@/hooks/use-resolved-locale";
 import { useThemeColors } from "@/theme/use-theme-colors";
 import { useTwCssElement } from "@/tw/css-element";
@@ -65,7 +65,7 @@ const FONT_WEIGHT_CLASS =
 function gurmukhiFace(
   className: string,
   incomingWeight?: TextStyle["fontWeight"],
-): { className: string; fontFamily: string } {
+): string {
   const weight = String(incomingWeight ?? "");
   if (
     /\bfont-(bold|extrabold|black)\b/.test(className) ||
@@ -74,103 +74,76 @@ function gurmukhiFace(
     weight === "900" ||
     weight === "bold"
   ) {
-    return { className: "font-gurmukhi-bold", fontFamily: "NotoSansGurmukhi-Bold" };
+    return "NotoSansGurmukhi-Bold";
   }
   if (/\bfont-semibold\b/.test(className) || weight === "600") {
-    return {
-      className: "font-gurmukhi-semibold",
-      fontFamily: "NotoSansGurmukhi-SemiBold",
-    };
+    return "NotoSansGurmukhi-SemiBold";
   }
   if (
     /\bfont-medium\b/.test(className) ||
     weight === "500" ||
     weight === "medium"
   ) {
-    return {
-      className: "font-gurmukhi-medium",
-      fontFamily: "NotoSansGurmukhi-Medium",
-    };
+    return "NotoSansGurmukhi-Medium";
   }
-  return { className: "font-gurmukhi", fontFamily: "NotoSansGurmukhi-Regular" };
+  return "NotoSansGurmukhi-Regular";
 }
 
 const GURMUKHI_LINE_HEIGHT = 1.625;
 
 /** `leading-relaxed` works on web only; react-native-css resolves it to no line height on native. */
-function gurmukhiLineHeight(style: unknown): TextStyle {
-  const fontSize = StyleSheet.flatten(style as TextStyle)?.fontSize;
+function gurmukhiLineHeight(fontSize: unknown): TextStyle {
   // Nested text without its own size keeps the parent's line height.
   return typeof fontSize === "number"
     ? { lineHeight: Math.round(fontSize * GURMUKHI_LINE_HEIGHT) }
     : {};
 }
 
-/** Sits inside the css element, which may wrap it in a context provider and hide the resolved style. */
-function GurmukhiText({ style, ...rest }: React.ComponentProps<typeof RNText>) {
-  return <RNText {...rest} style={[style, gurmukhiLineHeight(style)]} />;
+// Android can draw Gurmukhi wider than it measured, which drops the last word.
+// The negative margin cancels the spare room so nothing else moves.
+const ANDROID_SPARE_WIDTH: TextStyle = { paddingEnd: 8, marginEnd: -8 };
+
+type GurmukhiTextProps = React.ComponentProps<typeof RNText> & { face: string };
+
+/**
+ * Sits inside the css element. That element can be a context provider around the text,
+ * so styles cloned onto it from outside are lost.
+ */
+function GurmukhiText({ face, style, ...rest }: GurmukhiTextProps) {
+  if (Platform.OS === "web") {
+    return <RNText {...rest} style={[style, { fontFamily: face }]} />;
+  }
+  // The face carries the weight; a leftover fontWeight makes the OS pick another font.
+  const { fontWeight: _weight, ...resolved } = StyleSheet.flatten(style) ?? {};
+  return (
+    <RNText
+      {...rest}
+      style={[
+        resolved,
+        { fontFamily: face },
+        gurmukhiLineHeight(resolved.fontSize),
+        Platform.OS === "android" ? ANDROID_SPARE_WIDTH : null,
+      ]}
+    />
+  );
 }
 
 export const Text = (props: CssTextProps) => {
   const locale = useResolvedLocale();
-  const regular = fontFamilyForLocale(locale);
-  const bold = fontFamilyBoldForLocale(locale);
-  const incomingWeight = StyleSheet.flatten(props.style)?.fontWeight;
+  const isGurmukhi = fontFamilyForLocale(locale) != null;
   const className = props.className ?? "";
-  const useBold =
-    /\bfont-(semibold|bold|extrabold|black)\b/.test(className) ||
-    incomingWeight === "600" ||
-    incomingWeight === "700" ||
-    incomingWeight === "800" ||
-    incomingWeight === "900" ||
-    incomingWeight === "bold";
-  if (Platform.OS === "ios" && regular) {
-    const face = gurmukhiFace(className, incomingWeight);
-    const element = useTwCssElement(
-      GurmukhiText,
-      {
-        ...props,
-        className: cn(
-          className.replace(FONT_WEIGHT_CLASS, ""),
-          "leading-relaxed",
-          face.className,
-        ),
-        textBreakStrategy: "simple",
-      },
-      { className: "style" },
-    ) as React.ReactElement<CssTextProps>;
-    return withPinnedFontFamily(element, face.fontFamily, {
-      paddingBottom: 4,
-      paddingEnd: 8,
-    });
-  }
-  const fontFamily = useBold && bold ? bold : regular;
-  const element = useTwCssElement(
-    regular ? GurmukhiText : RNText,
-    {
-      ...props,
-      className: regular
-        ? cn(props.className, "leading-relaxed")
-        : props.className,
-      // Android clips Gurmukhi at the view edge; simple breaking keeps the last word.
-      textBreakStrategy: regular ? "simple" : props.textBreakStrategy,
-    },
+  return useTwCssElement(
+    isGurmukhi ? GurmukhiText : RNText,
+    isGurmukhi
+      ? {
+          ...props,
+          className: cn(className.replace(FONT_WEIGHT_CLASS, ""), "leading-relaxed"),
+          face: gurmukhiFace(className, StyleSheet.flatten(props.style)?.fontWeight),
+          textBreakStrategy: "simple",
+        }
+      : props,
     { className: "style" },
-  ) as React.ReactElement<CssTextProps>;
-  if (!fontFamily) {
-    return element;
-  }
-  // NativeWind's className style is merged after `style`, so pin the face last.
-  return React.cloneElement(element, {
-    style: [
-      element.props.style,
-      {
-        fontFamily,
-        paddingBottom: 4,
-        paddingEnd: 8,
-      },
-    ],
-  });
+  );
 };
 Text.displayName = "CSS(Text)";
 
