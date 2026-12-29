@@ -132,7 +132,7 @@ export default function RootLayout() {
       try {
         await waitAppPersisted();
         // Keychain outlives delete+reinstall; MMKV does not. Wizard-not-done means a fresh sandbox.
-        // Unreadable storage looks the same but is a returning user; do not sign them out.
+        // Broken storage can look the same for a returning user; do not sign them out.
         if (
           Platform.OS === "ios" &&
           !usePreferencesStore.getState().hasCompletedWizard &&
@@ -272,7 +272,7 @@ export default function RootLayout() {
           {ready ? (
             <OfflineChrome>
               <View className={cn("flex-1", ui.page)}>
-                {/* The wizard would look like all data was lost, and its answers could not be saved. */}
+                {/* Nothing could be saved, and the wizard would look like all data was lost. */}
                 {isSavedDataUnreadable() ? (
                   <SavedDataUnreadableScreen />
                 ) : (

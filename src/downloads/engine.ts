@@ -2221,7 +2221,7 @@ async function runInitDownloads(): Promise<void> {
 
 /** Singleton re-attach: hydrate, bind existing UIDT jobs, then notify-kit (querying shade first used to hang). */
 export function initDownloads(): Promise<void> {
-  // The files map would be empty, so restore would stop() live jobs it cannot match.
+  // The files map may be empty, so restore would stop() live jobs it cannot match.
   // Leave them for the next launch that can read the list.
   if (isSavedDataUnreadable()) {
     return Promise.resolve();

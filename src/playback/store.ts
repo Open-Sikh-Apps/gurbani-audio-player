@@ -22,6 +22,7 @@ import type { LoadAlbumOptions, PlayerSession, RemotePrimary, SessionTrack } fro
 import { isOnline, playableUrlFor } from "@/downloads";
 import i18n from "@/i18n";
 import { recordHistoryPlay, useHistoryStore } from "@/state/history-store";
+import { isSavedDataUnreadable } from "@/state/saved-data";
 
 export { usePlaybackStore } from "@/playback/status-store";
 
@@ -58,6 +59,10 @@ export function trackAvailableOffline(track: SessionTrack): boolean {
 
 /** Rebuild the last album into native paused so the mini-player survives process death. */
 export async function restoreLastSession(): Promise<void> {
+  // The app is blocked; do not leave a paath playable from the lock screen that cannot save its place.
+  if (isSavedDataUnreadable()) {
+    return;
+  }
   const engine = getPlayerEngine();
   if (engine.getStatus().session) {
     return;
