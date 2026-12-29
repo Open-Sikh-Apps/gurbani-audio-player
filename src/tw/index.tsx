@@ -99,20 +99,23 @@ function gurmukhiLineHeight(fontSize: unknown): TextStyle {
     : {};
 }
 
-// Android can draw Gurmukhi wider than it measured, which drops the last word.
-// The negative margin cancels the spare room so nothing else moves.
-const ANDROID_SPARE_WIDTH: TextStyle = { paddingEnd: 8, marginEnd: -8 };
-
 type GurmukhiTextProps = React.ComponentProps<typeof RNText> & { face: string };
 
 /**
  * Sits inside the css element. That element can be a context provider around the text,
  * so styles cloned onto it from outside are lost.
  */
-function GurmukhiText({ face, style, ...rest }: GurmukhiTextProps) {
+function GurmukhiText({ face, style, children, ...rest }: GurmukhiTextProps) {
   if (Platform.OS === "web") {
-    return <RNText {...rest} style={[style, { fontFamily: face }]} />;
+    return (
+      <RNText {...rest} style={[style, { fontFamily: face }]}>
+        {children}
+      </RNText>
+    );
   }
+  const needsTrailingSpace =
+    Platform.OS === "android" &&
+    !(typeof children === "string" && children.endsWith(" "));
   // The face carries the weight; a leftover fontWeight makes the OS pick another font.
   const { fontWeight: _weight, ...resolved } = StyleSheet.flatten(style) ?? {};
   return (
@@ -122,9 +125,14 @@ function GurmukhiText({ face, style, ...rest }: GurmukhiTextProps) {
         resolved,
         { fontFamily: face },
         gurmukhiLineHeight(resolved.fontSize),
-        Platform.OS === "android" ? ANDROID_SPARE_WIDTH : null,
       ]}
-    />
+    >
+      {children}
+      {/* Android 15+ wraps by drawn letter shapes, but React Native measures nominal widths, so the
+          last word or letter fell onto a hidden line. A trailing space is measured, not wrapped.
+          Padding does not help: it is taken off again before wrapping. */}
+      {needsTrailingSpace ? " " : null}
+    </RNText>
   );
 }
 
