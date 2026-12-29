@@ -11,6 +11,7 @@ import {
   type FingerprintSource,
 } from "expo/fingerprint";
 
+import { VARIANTS } from "../app-variants";
 import { otaCreatedAt, uuidFromSha256Hex } from "../src/updates/launch-hash";
 
 type PlatformMeta = {
@@ -28,6 +29,10 @@ type ExportMetadata = {
 const ROOT = join(__dirname, "..");
 const DIST = join(ROOT, "dist-update");
 const CHANNEL = process.env.OTA_CHANNEL ?? "preview";
+// Only production has the store ids. Set before fingerprint/export so both resolve
+// app.config.ts as the binary on this channel did, whatever the shell had.
+const VARIANT = CHANNEL === "production" ? "production" : "preview";
+process.env.APP_VARIANT = VARIANT;
 const APP_JSON = readAppJsonExpo();
 // R2 prefix must match the runtimeVersion baked into the binary (`app.json`).
 const RUNTIME = process.env.OTA_RUNTIME_VERSION ?? APP_JSON.runtimeVersion;
@@ -73,26 +78,19 @@ function readAppJsonExpo(): {
     expo?: {
       runtimeVersion?: unknown;
       version?: unknown;
-      name?: unknown;
       slug?: unknown;
-      scheme?: unknown;
       extra?: unknown;
-      ios?: { bundleIdentifier?: unknown };
-      android?: { package?: unknown };
     };
   };
   const expo = appJson.expo;
   const runtimeVersion = expo?.runtimeVersion;
   const version = expo?.version;
-  const scheme = expo?.scheme;
+  const app = VARIANTS[VARIANT];
   if (typeof runtimeVersion !== "string" || runtimeVersion.length === 0) {
     throw new Error("app.json is missing a string expo.runtimeVersion");
   }
   if (typeof version !== "string" || version.length === 0) {
     throw new Error("app.json is missing a string expo.version");
-  }
-  if (typeof scheme !== "string" || scheme.length === 0) {
-    throw new Error("app.json is missing a string expo.scheme");
   }
   // After apply, Constants.expoConfig is this object. scheme is required or
   // expo-router Linking.createURL('/') throws on the preview APK.
@@ -100,12 +98,12 @@ function readAppJsonExpo(): {
     runtimeVersion,
     version,
     expoClient: {
-      name: expo?.name,
+      name: app.name,
       slug: expo?.slug,
-      scheme,
+      scheme: app.scheme,
       version,
-      ios: { bundleIdentifier: expo?.ios?.bundleIdentifier },
-      android: { package: expo?.android?.package },
+      ios: { bundleIdentifier: app.appId },
+      android: { package: app.appId },
       extra: expo?.extra,
       // JS reads channel from expoConfig after apply; native still sends the binary header.
       updates: {

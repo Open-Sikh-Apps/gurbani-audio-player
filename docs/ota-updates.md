@@ -59,12 +59,14 @@ Do **not** enable the `r2.dev` public development URL. Do **not** serve the laun
 
 ## Channels (preview vs Play)
 
+The preview build is a separate app with its own id. Setup and the full test order are in [preview-app.md](./preview-app.md).
+
 The channel is **baked into the binary** (`expo-channel-name`). `app.json` defaults to `preview`. `app.config.ts` overrides to `production` only when `EAS_BUILD_PROFILE=production` (the Play AAB). `expo run` / Metro stay on `preview`. Do not set eas.json `channel` — that field is Expo-hosted EAS Update, not this Worker.
 
 
 | Binary       | Profile      | Channel folder              | Publish                                      |
 | ------------ | ------------ | --------------------------- | -------------------------------------------- |
-| Sideload APK | `preview`    | `preview/android/1.0.6/`    | `npm run ota:publish`                        |
+| Preview app (APK / Ad Hoc IPA) | `preview` | `preview/{platform}/{runtimeVersion}/` | `npm run ota:publish:preview` |
 | Play AAB     | `production` | `production/android/1.0.6/` | `OTA_CHANNEL=production npm run ota:publish` |
 
 

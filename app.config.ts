@@ -2,6 +2,7 @@ import { ExpoConfig, ConfigContext } from "expo/config";
 // Expo loads this as CJS; tsx lets it import TypeScript modules.
 import "tsx/cjs";
 
+import { VARIANTS, appVariant } from "./app-variants";
 import { shouldUseMockCatalogue } from "./src/catalogue/mock-catalogue-flag";
 import { SPLASH_IMAGE_WIDTH } from "./src/splash/constants";
 import { palette } from "./src/theme/colors";
@@ -12,7 +13,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // `preview`; only the Play AAB (`eas.json` production) uses `production`.
   const otaChannel = easProfile === "production" ? "production" : "preview";
 
+  const variant = appVariant();
+  const app = VARIANTS[variant];
+
   if (easProfile === "preview" || easProfile === "production") {
+    // eas.json production extends preview, and a shell APP_VARIANT wins over eas.json env.
+    if (variant !== easProfile) {
+      throw new Error(
+        `EAS profile "${easProfile}" is building APP_VARIANT "${variant}". Unset APP_VARIANT in the shell and check eas.json env.`,
+      );
+    }
     if (shouldUseMockCatalogue()) {
       throw new Error(
         `EAS profile "${easProfile}" cannot set EXPO_PUBLIC_USE_MOCK_CATALOGUE. Unset it so the binary fetches Pages.`,
@@ -32,9 +42,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // Spread app.json so EAS/plugins can mutate the object; this file only fills name/slug fallbacks.
     ...config,
     icon: "./assets/icon-light.png",
-    name: process.env.APP_VARIANT === "development" ? "Gurbani audio player (dev)" : config.name ?? "Gurbani audio player",
+    name: app.name,
+    // The home-screen label comes from these files, not `name`. The marker goes first
+    // there because the end of the label is cut off.
+    locales:
+      variant === "preview"
+        ? {
+            en: "./src/i18n/native-metadata/preview/en.json",
+            pa: "./src/i18n/native-metadata/preview/pa.json",
+          }
+        : config.locales,
     slug: config.slug ?? "gurbani-audio-player",
-    scheme: process.env.APP_VARIANT === "development" ? "gurbaniaudioplayer-dev" : config.scheme ?? "gurbaniaudioplayer",
+    scheme: app.scheme,
     updates: {
       ...config.updates,
       requestHeaders: {
@@ -61,39 +80,44 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }),
     android: {
       ...config.android,
-      package: process.env.APP_VARIANT === "development" ? "com.opensikhapps.gurbaniaudioplayer.dev" : config.android?.package ?? "com.opensikhapps.gurbaniaudioplayer",
-      googleServicesFile: process.env.APP_VARIANT === "development" ? "./google-services-dev.json" : config.android?.googleServicesFile ?? "./google-services.json",
+      package: app.appId,
+      googleServicesFile: app.androidGoogleServicesFile,
       // Foreground is inset to the 66% adaptive safe zone so the launcher mask does not crop the art.
       adaptiveIcon: {
         foregroundImage: "./assets/android-icon-foreground.png",
         backgroundColor: palette.light.bg,
       },
-      intentFilters: [
-        {
-          action: "VIEW",
-          autoVerify: true,
-          data: [
-            {
-              scheme: "https",
-              host: process.env.APP_VARIANT === "development" ? "gurbaniaudioplayer-dev.opensikhapps.com" : "gurbaniaudioplayer.opensikhapps.com",
-              pathPrefix: "/a",
-            },
-          ],
-          category: ["BROWSABLE", "DEFAULT"],
-        },
-      ],
+      // Shared https links belong to the store app; preview only has its own scheme.
+      ...(variant === "preview"
+        ? {}
+        : {
+            intentFilters: [
+              {
+                action: "VIEW",
+                autoVerify: true,
+                data: [
+                  {
+                    scheme: "https",
+                    host: variant === "development" ? "gurbaniaudioplayer-dev.opensikhapps.com" : "gurbaniaudioplayer.opensikhapps.com",
+                    pathPrefix: "/a",
+                  },
+                ],
+                category: ["BROWSABLE", "DEFAULT"],
+              },
+            ],
+          }),
     },
     ios: (() => {
       const { associatedDomains: storeAssociatedDomains, ...iosRest } =
         config.ios ?? {};
       return {
         ...iosRest,
-        bundleIdentifier: process.env.APP_VARIANT === "development" ? "com.opensikhapps.gurbaniaudioplayer.dev" : config.ios?.bundleIdentifier ?? "com.opensikhapps.gurbaniaudioplayer",
-        googleServicesFile: process.env.APP_VARIANT === "development" ? "./GoogleService-Info-dev.plist" : config.ios?.googleServicesFile ?? "./GoogleService-Info.plist",
+        bundleIdentifier: app.appId,
+        googleServicesFile: app.iosGoogleServicesFile,
         usesIcloudStorage: false,
-        // Personal Team / .dev profiles cannot sign Associated Domains. Omit
+        // Personal Team / .dev and the preview Ad Hoc profile cannot sign Associated Domains. Omit
         // the key entirely — `undefined` does not override app.json.
-        ...(process.env.APP_VARIANT === "development"
+        ...(variant !== "production"
           ? {}
           : {
             associatedDomains: storeAssociatedDomains ?? [

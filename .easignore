@@ -50,6 +50,7 @@ yarn-error.*
 # local EAS artifacts
 build-*.apk
 build-*.aab
+build-*.ipa
 
 # expo-updates export used by scripts/publish-update.ts
 dist-update/
@@ -62,5 +63,5 @@ dist-update/
 temp
 
 # Do not ignore google-services.json / GoogleService-Info.plist (or the -dev
-# copies), or .env.sentry-build-plugin. They are gitignored so they stay off
+# and -preview copies), or .env.sentry-build-plugin. They are gitignored so they stay off
 # GitHub; the archive still needs them for Firebase and Sentry source-map upload.
