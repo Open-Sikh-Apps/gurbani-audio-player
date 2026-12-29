@@ -193,6 +193,7 @@ const liveNotices = new Map<string, LiveNotice>();
 // createDownloadTask().start() would cleanupStaleState and delete the partial.
 const reattachedPaused = new Map<string, DownloadTask>();
 let iosSessionWarmed = false;
+let appliedWifiOnly: boolean | null = null;
 let drainRunning = false;
 let iosDumpingToNative = false;
 let languageHooked = false;
@@ -317,8 +318,15 @@ function iosTaskHasSavedProgress(task: DownloadTask, trackId: string): boolean {
   return onDisk != null && onDisk > 0;
 }
 
-function applyCellularPolicy(): void {
+/** Returns true when the native config was (re)applied. */
+function applyCellularPolicy(): boolean {
   const wifiOnly = usePreferencesStore.getState().wifiOnlyDownloads !== false;
+  // iOS setConfig rebuilds the URLSession, which cancels running jobs and can drop
+  // the next start(). Doing that on every enqueue left downloads stuck at 0 bytes.
+  if (Platform.OS === "ios" && appliedWifiOnly === wifiOnly) {
+    return false;
+  }
+  appliedWifiOnly = wifiOnly;
   setConfig({
     allowsCellularAccess: !wifiOnly,
     progressInterval: PROGRESS_INTERVAL_MS,
@@ -336,11 +344,22 @@ function applyCellularPolicy(): void {
       enabled: false,
     },
   });
+  return true;
 }
 
 /** Settings Wi-Fi toggle must reach jobs already running, not only the next enqueue. */
 export function syncDownloaderCellularPolicy(): void {
-  applyCellularPolicy();
+  const applied = applyCellularPolicy();
+  if (!applied || Platform.OS !== "ios" || liveTasks.size === 0) {
+    return;
+  }
+  // The rebuild above cancelled these; queue them again or they hold the only slot.
+  void mutex.runExclusive(async () => {
+    for (const trackId of [...liveTasks.keys()]) {
+      await stopAndRequeueLive(trackId);
+    }
+    enqueueLeftoverInFlight();
+  });
 }
 
 function confirm(title: string, body: string, ok: string): Promise<boolean> {
@@ -413,8 +432,8 @@ export function isCurrentlyPlayingTrack(trackId: string): boolean {
   );
 }
 
-// Nitro keeps the current item plus `gaplessPreloadCount` (3) upcoming AVPlayer
-// items. URLSession of those same CDN URLs often never ticks while they buffer.
+// Nitro preloads `gaplessPreloadCount` (3) upcoming AVPlayer items; keep URLSession
+// off those CDN URLs while they buffer. The current track may download as it plays.
 function playbackHeldTrackIds(
   status = usePlaybackStore.getState(),
 ): Set<string> {
@@ -430,7 +449,7 @@ function playbackHeldTrackIds(
     return ids;
   }
   const last = Math.min(status.session.tracks.length, index + 1 + 3);
-  for (let i = index; i < last; i += 1) {
+  for (let i = index + 1; i < last; i += 1) {
     const id = status.session.tracks[i]?.id;
     if (id) {
       ids.add(id);
@@ -451,7 +470,7 @@ function shouldDeferForPlayback(item: PumpItem): boolean {
   if (Platform.OS !== "ios" || !iosPlaybackBusy()) {
     return false;
   }
-  // Never URLSession the gapless window (current + next 3) while AVPlayer holds it.
+  // Never URLSession the preloaded next 3 while AVPlayer holds them.
   return playbackHeldTrackIds().has(item.trackId);
 }
 
@@ -928,6 +947,10 @@ function armSlotWatchdog(item: PumpItem): void {
     // for AVPlayer-held CDN URLs that never tick — tearing those jobs down
     // while AVPlayer is live freezes Now Playing (~6–10s into the stream).
     if (iosPlaybackBusy() || playbackHeldTrackIds().has(trackId)) {
+      if (isCurrentlyPlayingTrack(trackId)) {
+        // Free the slot only; the job stays alive and can still finish.
+        resolveSettleWaiter(trackId);
+      }
       return;
     }
     if (stillQueued(item)) {
@@ -2014,7 +2037,7 @@ function hookDownloadResumeOnActive(): void {
           return;
         }
         if (isBusy) {
-          // Gapless window moved; drop jobs that are now current/next 3.
+          // Gapless window moved; drop jobs that are now in the next 3.
           void mutex.runExclusive(async () => {
             await trimIosDownloadsForPlayback();
           });

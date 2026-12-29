@@ -82,17 +82,18 @@ User stop:
 - [x] Download all (album) and one track. One progress notification per album batch; separate notification per single-track download.
 - [x] ++Downloaded icon on track rows++; collection downloaded icon when every track is on disk.
 - [x] Airplane + downloaded album: local play works. Undownloaded rows muted; play does not start a stream.
-- [ ] **iOS only (not Android):** start a batch on an album that is not fully on disk, then play a streaming track that is **not** among the last few undownloaded rows. In-app count moves one file at a time (iOS is always 1-wide). Shade says **Downloading…** (not a stuck 0 of N). Scrubber, Back, and in-app pause stay live past ~20s. Toast **Downloads paused while playing** only if the leftover rows are the current track plus the next 3. Pause audio: still 1-wide; shade **count** resumes. Android still 3-wide, including while playing.
-- [ ] **iOS:** same setup, lock the device while **playing**. Unheld leftover rows should keep downloading in URLSession (one at a time, not only the single JS pump job). Current + next 3 wait. Unlock, UI still live. Shade still **Downloading…** until pause. Force-quit mid-batch while playing, reopen: leftover queued/downloading rows resume (kill cancels URLSession — in-flight may restart from 0). Finished tracks stay. Must not freeze. Kill + wifi-on from Control Center must not crash.
+- [ ] **iOS only (not Android):** start a batch on an album that is not fully on disk, then play a streaming track that is **not** among the last few undownloaded rows. In-app count moves one file at a time (iOS is always 1-wide). Shade says **Downloading…** (not a stuck 0 of N). Scrubber, Back, and in-app pause stay live past ~20s. Toast **Downloads paused while playing** only if the leftover rows are the next 3. Pause audio: still 1-wide; shade **count** resumes. Android still 3-wide, including while playing.
+- [ ] **iOS:** same setup, lock the device while **playing**. Unheld leftover rows should keep downloading in URLSession (one at a time, not only the single JS pump job). The next 3 wait. Unlock, UI still live. Shade still **Downloading…** until pause. Force-quit mid-batch while playing, reopen: leftover queued/downloading rows resume (kill cancels URLSession — in-flight may restart from 0). Finished tracks stay. Must not freeze. Kill + wifi-on from Control Center must not crash.
 - [ ] **iOS:** pause in-app, lock, then **play from the lock screen**. UI must stay live after unlock (always-1 so this cannot go 3-wide next to AVPlayer). Window rows may have been dumped while paused — skip/next should not freeze.
+- [ ] **iOS:** stream a track and download that same track. It finishes while audio continues; pause and play again resume at the same place from the file. Add another download while one is running: both finish.
 
 **iOS play + download soak (this change)**
 
 Use a large album still on the CDN. Reload JS. Do not test this on Android.
 
 1. Download all. Confirm the album notice shows a **count** (`N of M parts`) and rows go **one at a time** (not three).
-2. Play a **mid** streaming track (not among the last few undownloaded). Stay on Now Playing ≥20s. Scrubber / Back / pause work. Shade becomes **Downloading…** (not a frozen count). Toast **Downloads paused while playing** only if leftovers are current + next 3.
-3. Lock **while playing** for several minutes. Unlock: many unheld rows completed; current + next 3 still queued; UI live. Skip to a finished unheld row: downloaded icon is OK.
+2. Play a **mid** streaming track (not among the last few undownloaded). Stay on Now Playing ≥20s. Scrubber / Back / pause work. Shade becomes **Downloading…** (not a frozen count). Toast **Downloads paused while playing** only if leftovers are the next 3.
+3. Lock **while playing** for several minutes. Unlock: many unheld rows completed; next 3 still queued; UI live. Skip to a finished unheld row: downloaded icon is OK.
 4. Pause (in-app or lock screen, then unlock if JS was asleep). Shade **count** returns. Still one file at a time. Window rows may start.
 5. Pause in-app → lock → wait ~30s → **play from Control Center / lock screen** → unlock. UI live, audio playing, downloads still 1-wide. Must not freeze.
 6. Mid-batch, playing: swipe-kill, reopen. Finished files stay; leftover resumes; in-flight may restart from 0. Must not freeze.
