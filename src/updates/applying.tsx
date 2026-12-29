@@ -28,14 +28,27 @@ const SPLASH_FADE_MS = 280;
 
 type ApplyingState = {
   applying: boolean;
+  /** Percent of downloads stopped, or null when that step is done or too short to mention. */
+  stoppingPercent: number | null;
   setApplying: (applying: boolean) => void;
+  setStoppingPercent: (percent: number | null) => void;
 };
 
 /** Lives outside the splash so Settings / busy-confirm can show the same spinner. */
 export const useOtaApplyingStore = create<ApplyingState>((set) => ({
   applying: false,
-  setApplying: (applying) => set({ applying }),
+  stoppingPercent: null,
+  setApplying: (applying) => set({ applying, stoppingPercent: null }),
+  setStoppingPercent: (stoppingPercent) => set({ stoppingPercent }),
 }));
+
+function useApplyingMessage(): string {
+  const { t } = useTranslation();
+  const percent = useOtaApplyingStore((state) => state.stoppingPercent);
+  return percent == null
+    ? t("ota.applying")
+    : t("ota.stoppingDownloads", { percent });
+}
 
 function useFadePresence(visible: boolean, fadeIn: boolean): {
   opacity: Animated.Value;
@@ -179,6 +192,7 @@ export function JsSplash({
 }) {
   const { t } = useTranslation();
   const applying = useOtaApplyingStore((state) => state.applying);
+  const applyingMessage = useApplyingMessage();
   // Native splash follows OS appearance; freeze that so a Settings theme cannot swap the logo mid-gate.
   const [handoffScheme] = useState<ColorSchemeName>(() =>
     Appearance.getColorScheme() === "dark" ? "dark" : "light",
@@ -215,7 +229,7 @@ export function JsSplash({
     >
       <SplashChrome
         scheme={handoffScheme}
-        message={applying ? t("ota.applying") : t("ota.loading")}
+        message={applying ? applyingMessage : t("ota.loading")}
       />
     </Animated.View>
   );
@@ -223,7 +237,7 @@ export function JsSplash({
 
 /** Same chrome after first paint (Settings / busy confirm). Dies on reload. */
 export function OtaApplyingOverlay() {
-  const { t } = useTranslation();
+  const message = useApplyingMessage();
   const applying = useOtaApplyingStore((state) => state.applying);
   const isDark = useIsDark();
   const { opacity, mounted } = useFadePresence(applying, true);
@@ -246,7 +260,7 @@ export function OtaApplyingOverlay() {
       <SplashChrome
         overlay
         scheme={isDark ? "dark" : "light"}
-        message={t("ota.applying")}
+        message={message}
       />
     </Animated.View>
   );

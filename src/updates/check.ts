@@ -21,6 +21,7 @@ import {
 
 /** App Store Connect Apple ID. Open store is offered on production iOS even before the public listing is live. */
 const IOS_APP_STORE_ID = "6809691052";
+const STOPPING_MESSAGE_DELAY_MS = 2_000;
 
 /** One in-flight Worker check per JS lifetime so cold start and apply share a result. */
 let probePromise: Promise<boolean> | null = null;
@@ -34,6 +35,31 @@ function updatesReady(): boolean {
   return Platform.OS !== "web" && Updates.isEnabled;
 }
 
+/** Usually under a second, so only a slow stop swaps "Updating…" for a percentage. */
+async function stopDownloads(): Promise<void> {
+  if (!hasInFlightDownloads()) {
+    return;
+  }
+  const { setStoppingPercent } = useOtaApplyingStore.getState();
+  let percent = 0;
+  let showing = false;
+  const timer = setTimeout(() => {
+    showing = true;
+    setStoppingPercent(percent);
+  }, STOPPING_MESSAGE_DELAY_MS);
+  try {
+    await cancelAllInFlightDownloads((next) => {
+      percent = next;
+      if (showing) {
+        setStoppingPercent(next);
+      }
+    });
+  } finally {
+    clearTimeout(timer);
+    setStoppingPercent(null);
+  }
+}
+
 /**
  * Fetch + reload. Overlay stays up on purpose: a `finally` that clears it can
  * flash a blank frame before `reloadAsync` tears down JS.
@@ -43,7 +69,7 @@ async function applyUpdate(): Promise<boolean> {
   try {
     // Pause first so resume is flushed to MMKV before the JS runtime is torn down.
     pausePlayback();
-    await cancelAllInFlightDownloads();
+    await stopDownloads();
     const result = await Updates.fetchUpdateAsync();
     if (!result.isNew) {
       useOtaApplyingStore.getState().setApplying(false);

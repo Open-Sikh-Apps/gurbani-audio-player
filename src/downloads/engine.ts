@@ -71,7 +71,8 @@ const NOTIFY_THROTTLE_MS = Platform.OS === "ios" ? 3_000 : 800;
 // lock-screen play after a paused dump cannot run 3 CDN transfers next to AVPlayer.
 const MAX_PARALLEL_DOWNLOADS = 3;
 const PROGRESS_INTERVAL_MS = 1000;
-const CANCEL_ALL_TIMEOUT_MS = 8_000;
+const CANCEL_ALL_PARALLEL = 50;
+const CANCEL_JOB_TIMEOUT_MS = 3_000;
 const RELEASE_LEFTOVERS_TIMEOUT_MS = 4_000;
 const PROGRESS_MIN_BYTES = 1_048_576;
 
@@ -1467,10 +1468,13 @@ export function hasInFlightDownloads(): boolean {
 
 /**
  * OTA reload tears down JS; native jobs must stop first or they keep the FGS on the new runtime.
- * All at once: one by one took ~30s with several albums queued, and every freed slot
- * started the next track only to cancel it.
+ * Many at a time: one by one took ~30s with several albums queued, and every freed slot
+ * started the next track only to cancel it. There is no overall cap. Each job gets its own,
+ * counted from its turn, so a job that never answers cannot hold up the rest.
  */
-export async function cancelAllInFlightDownloads(): Promise<void> {
+export async function cancelAllInFlightDownloads(
+  onProgress?: (percent: number) => void,
+): Promise<void> {
   await mutex.runExclusive(async () => {
     const files = inFlightDownloadFiles();
     pumpQueue.length = 0;
@@ -1487,14 +1491,22 @@ export async function cancelAllInFlightDownloads(): Promise<void> {
     liveNotices.clear();
     iosIndeterminateAlbumIds.clear();
     iosIndeterminateTrackIds.clear();
-    await withTimeout(
-      Promise.allSettled([
-        ...[...jobs.values()].map((job) => releaseNativeTask(job)),
-        ...[...noticeIds].map((id) => cancelDownloadNotification(id)),
-      ]),
-      CANCEL_ALL_TIMEOUT_MS,
-      [],
-    );
+    const waiting = [...jobs.values()];
+    const total = waiting.length;
+    let stopped = 0;
+    const stopNext = async (): Promise<void> => {
+      for (let job = waiting.shift(); job; job = waiting.shift()) {
+        await withTimeout(releaseNativeTask(job), CANCEL_JOB_TIMEOUT_MS, undefined);
+        stopped += 1;
+        onProgress?.(Math.floor((stopped / total) * 100));
+      }
+    };
+    await Promise.all([
+      ...Array.from({ length: CANCEL_ALL_PARALLEL }, stopNext),
+      ...[...noticeIds].map((id) =>
+        withTimeout(cancelDownloadNotification(id), CANCEL_JOB_TIMEOUT_MS, undefined),
+      ),
+    ]);
     for (const file of files) {
       deleteLocalFile(file.trackId);
     }
