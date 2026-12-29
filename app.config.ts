@@ -46,12 +46,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // The home-screen label comes from these files, not `name`. The marker goes first
     // there because the end of the label is cut off.
     locales:
-      variant === "preview"
-        ? {
-            en: "./src/i18n/native-metadata/preview/en.json",
-            pa: "./src/i18n/native-metadata/preview/pa.json",
-          }
-        : config.locales,
+      variant === "production"
+        ? config.locales
+        : {
+            en: `./src/i18n/native-metadata/${variant}/en.json`,
+            pa: `./src/i18n/native-metadata/${variant}/pa.json`,
+          },
     slug: config.slug ?? "gurbani-audio-player",
     scheme: app.scheme,
     updates: {

@@ -615,19 +615,25 @@ async function main(): Promise<void> {
     })),
     resourceSections: [
       {
-        id: "f6b53aed-f30e-4ba1-8282-18810c0640af",
-        title: { en: "Gurbani", pa: "ਗੁਰਬਾਣੀ" },
-      },
-      {
         id: "fa3bc241-5e82-481f-9d12-e48a1183f222",
-        title: { en: "Media", pa: "ਮੀਡੀਆ" },
+        title: { en: "Gurbani Media", pa: "ਗੁਰਬਾਣੀ ਮੀਡੀਆ" },
       },
       {
-        id: "973d9b4c-31c5-4948-aba9-2a8cf6165b08",
-        title: { en: "Thanks", pa: "ਧੰਨਵਾਦ" },
+        id: "f6b53aed-f30e-4ba1-8282-18810c0640af",
+        title: { en: "Gurbani Reading", pa: "ਗੁਰਬਾਣੀ ਪੜ੍ਹਨਾ" },
       },
     ],
     resources: [
+      {
+        id: "75e82ffc-42ef-4e4c-b8f6-d687215add27",
+        sectionId: "fa3bc241-5e82-481f-9d12-e48a1183f222",
+        title: { en: "Gurbani Sewa", pa: "ਗੁਰਬਾਣੀ ਸੇਵਾ" },
+        description: {
+          en: "Gurbani katha, keertan, and other media from gurbanisewa.org. Special thanks for providing audio files.",
+          pa: "gurbanisewa.org ਤੋਂ ਗੁਰਬਾਣੀ ਕਥਾ, ਕੀਰਤਨ ਅਤੇ ਹੋਰ ਮੀਡੀਆ। ਆਡੀਓ ਫਾਈਲਾਂ ਦੇਣ ਲਈ ਵਿਸ਼ੇਸ਼ ਧੰਨਵਾਦ।",
+        },
+        url: "https://www.gurbanisewa.org",
+      },
       {
         id: "fc3d677d-0828-482c-967c-e4f5fa47e283",
         sectionId: "f6b53aed-f30e-4ba1-8282-18810c0640af",
@@ -647,29 +653,6 @@ async function main(): Promise<void> {
           pa: "ਗੁਰਬਾਣੀ ਪੜ੍ਹਨ ਲਈ ਸਿੱਖੀ ਟੂ ਦ ਮੈਕਸ ਮੋਬਾਈਲ ਐਪ।",
         },
         url: "https://sharecharityuk.com/sttmhelp/",
-      },
-      {
-        id: "75e82ffc-42ef-4e4c-b8f6-d687215add27",
-        sectionId: "fa3bc241-5e82-481f-9d12-e48a1183f222",
-        title: { en: "Gurbani Sewa", pa: "ਗੁਰਬਾਣੀ ਸੇਵਾ" },
-        description: {
-          en: "Gurbani katha, keertan, and other media from gurbanisewa.org.",
-          pa: "gurbanisewa.org ਤੋਂ ਗੁਰਬਾਣੀ ਕਥਾ, ਕੀਰਤਨ ਅਤੇ ਹੋਰ ਮੀਡੀਆ।",
-        },
-        url: "https://www.gurbanisewa.org",
-      },
-      {
-        id: "a42b22dc-3f2c-4b6e-9ca3-7b50cd28bdbf",
-        sectionId: "973d9b4c-31c5-4948-aba9-2a8cf6165b08",
-        title: {
-          en: "Thanks to Gurbani Sewa",
-          pa: "ਗੁਰਬਾਣੀ ਸੇਵਾ ਦਾ ਧੰਨਵਾਦ",
-        },
-        description: {
-          en: "Special thanks to www.gurbanisewa.org for providing audio files.",
-          pa: "ਆਡੀਓ ਫਾਈਲਾਂ ਦੇਣ ਲਈ www.gurbanisewa.org ਦਾ ਵਿਸ਼ੇਸ਼ ਧੰਨਵਾਦ।",
-        },
-        url: "https://www.gurbanisewa.org",
       },
     ],
   };

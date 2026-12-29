@@ -6,7 +6,7 @@ A separate app for testing an OTA the way a store user gets it, before anyone el
 |---|---|---|---|
 | `APP_VARIANT` | `development` | `preview` | `production` or unset |
 | App id | `….gurbaniaudioplayer.dev` | `….gurbaniaudioplayer.preview` | `….gurbaniaudioplayer` |
-| Home-screen label | Gurbani audio player | Preview: Gurbani audio player | Gurbani audio player |
+| Home-screen label | Dev: Gurbani audio player | Preview: Gurbani audio player | Gurbani audio player |
 | Link scheme | `gurbaniaudioplayer-dev` | `gurbaniaudioplayer-preview` | `gurbaniaudioplayer` |
 | OTA channel | none (Metro) | `preview` | `production` |
 

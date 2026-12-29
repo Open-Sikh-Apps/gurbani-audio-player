@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Dev: Gurbani audio player"
+  },
+  "android": {
+    "app_name": "Dev: Gurbani audio player"
+  }
+}
