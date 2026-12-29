@@ -71,6 +71,9 @@ const NOTIFY_THROTTLE_MS = Platform.OS === "ios" ? 3_000 : 800;
 // lock-screen play after a paused dump cannot run 3 CDN transfers next to AVPlayer.
 const MAX_PARALLEL_DOWNLOADS = 3;
 const PROGRESS_INTERVAL_MS = 1000;
+const CANCEL_ALL_PARALLEL = 50;
+const CANCEL_JOB_TIMEOUT_MS = 3_000;
+const RELEASE_LEFTOVERS_TIMEOUT_MS = 4_000;
 const PROGRESS_MIN_BYTES = 1_048_576;
 
 const iosIndeterminateAlbumIds = new Set<string>();
@@ -986,6 +989,11 @@ async function drainPump(): Promise<void> {
       try {
         if (Platform.OS === "ios") {
           await warmIosDownloader();
+          // Cancelled during the wait: starting now would leave a job with no row.
+          if (!stillQueued(item)) {
+            resolveSettleWaiter(item.trackId);
+            continue;
+          }
         }
         startNativeTask(item);
         armSlotWatchdog(item);
@@ -1105,6 +1113,10 @@ function bindTask(
       });
     })
     .progress(({ bytesDownloaded, bytesTotal }) => {
+      // A tick after cancel would bring the notification back.
+      if (liveTasks.get(task.id) !== task) {
+        return;
+      }
       useDownloadStore.getState().setProgress(meta.trackId, {
         bytesDownloaded,
         bytesTotal,
@@ -1454,20 +1466,54 @@ export function hasInFlightDownloads(): boolean {
   );
 }
 
-/** OTA reload tears down JS; native jobs must stop first or they keep the FGS on the new runtime. */
-export async function cancelAllInFlightDownloads(): Promise<void> {
-  const files = Object.values(useDownloadStore.getState().files).filter(
-    (file) => file.status === "queued" || file.status === "downloading",
-  );
-  await cancelDownloads(
-    files.map((file) => ({
-      albumId: file.albumId,
-      trackId: file.trackId,
-      remoteUrl: file.remoteUrl,
-      byteSize: file.bytes ?? 0,
-      title: file.trackId,
-    })),
-  );
+/**
+ * OTA reload tears down JS; native jobs must stop first or they keep the FGS on the new runtime.
+ * Many at a time: one by one took ~30s with several albums queued, and every freed slot
+ * started the next track only to cancel it. There is no overall cap. Each job gets its own,
+ * counted from its turn, so a job that never answers cannot hold up the rest.
+ */
+export async function cancelAllInFlightDownloads(
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  await mutex.runExclusive(async () => {
+    const files = inFlightDownloadFiles();
+    pumpQueue.length = 0;
+    const jobs = new Map([...reattachedPaused, ...liveTasks]);
+    // Empty before stop(), so late native events for these jobs are ignored.
+    liveTasks.clear();
+    reattachedPaused.clear();
+    useDownloadStore.getState().removeInFlight();
+    const noticeIds = new Set(liveNotices.keys());
+    for (const albumId of albumBatches.keys()) {
+      noticeIds.add(albumNotificationId(albumId));
+    }
+    albumBatches.clear();
+    liveNotices.clear();
+    iosIndeterminateAlbumIds.clear();
+    iosIndeterminateTrackIds.clear();
+    const waiting = [...jobs.values()];
+    const total = waiting.length;
+    let stopped = 0;
+    const stopNext = async (): Promise<void> => {
+      for (let job = waiting.shift(); job; job = waiting.shift()) {
+        await withTimeout(releaseNativeTask(job), CANCEL_JOB_TIMEOUT_MS, undefined);
+        stopped += 1;
+        onProgress?.(Math.floor((stopped / total) * 100));
+      }
+    };
+    await Promise.all([
+      ...Array.from({ length: CANCEL_ALL_PARALLEL }, stopNext),
+      ...[...noticeIds].map((id) =>
+        withTimeout(cancelDownloadNotification(id), CANCEL_JOB_TIMEOUT_MS, undefined),
+      ),
+    ]);
+    for (const file of files) {
+      deleteLocalFile(file.trackId);
+    }
+    for (const trackId of [...startedByPump]) {
+      resolveSettleWaiter(trackId);
+    }
+  });
 }
 
 export function pruneOrphans(): void {
@@ -1958,6 +2004,7 @@ async function attachExistingTasks(
 ): Promise<void> {
   const existing = await withTimeout(getExistingDownloadTasks(), 5000, []);
   const unknown: DownloadTask[] = [];
+  const iosLeftovers: Promise<void>[] = [];
   for (const task of existing) {
     const meta = metaForTask(task);
     if (!meta) {
@@ -2006,7 +2053,8 @@ async function attachExistingTasks(
       // Swipe-kill cancels URLSession. Those jobs come back PAUSED with -999
       // resume data that never ticks, and RUNNING zombies hold the 3 slots.
       // stop() drops the session temp; dest is only written on complete.
-      await releaseNativeTask(task);
+      // Together: hundreds one by one held the splash for seconds.
+      iosLeftovers.push(releaseNativeTask(task));
       continue;
     }
     // Leave running/pending UIDT jobs attached. stop() cancels the job and
@@ -2018,6 +2066,7 @@ async function attachExistingTasks(
     void releaseNativeTask(task);
   }
   if (Platform.OS === "ios") {
+    await withTimeout(Promise.all(iosLeftovers), RELEASE_LEFTOVERS_TIMEOUT_MS, []);
     // stop() cancel events must flush before enqueueLeftover start()s the same ids.
     await new Promise<void>((resolve) => setTimeout(resolve, 150));
   }

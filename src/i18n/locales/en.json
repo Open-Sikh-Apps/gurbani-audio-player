@@ -209,6 +209,7 @@
     "cancel": "Not now",
     "failed": "Could not check for an update.",
     "applying": "Updating…",
+    "stoppingDownloads": "Stopping downloads… {{percent}}%",
     "loading": "Loading…",
     "silentTitle": "Update ready",
     "silentBody": "The app will update. This may take a few moments, and the screen may go blank. Please wait.",
