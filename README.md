@@ -5,11 +5,8 @@ aaio sunan paRan kau baanee ||
 naam visaar lageh an laalach birathaa janam paraanee ||1|| rahaau ||
 
 
-iOS 
-https://apps.apple.com/app/gurbani-audio-player/id6809691052
-
-Android 
-https://play.google.com/store/apps/details?id=com.opensikhapps.gurbaniaudioplayer
+Download App
+https://gurbaniaudioplayer.opensikhapps.com/
 
 
 #### Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh jio,
@@ -45,10 +42,12 @@ We seek your blessings. Bhul chuk muaf jio.
 #### Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh ji
 
 
-###### Android Sreenshots
+###### Sreenshots
 <img width="300" alt="pa-home" src="https://github.com/user-attachments/assets/9735c57f-2d01-488f-b99b-11bd834ae4dd" />
 <img width="300" alt="now-playing" src="https://github.com/user-attachments/assets/2993a2c0-fea4-4f49-a86d-b1f6f2672d27" />
 <img width="300" alt="pa-settings" src="https://github.com/user-attachments/assets/c3e292fa-e231-4471-a579-929f5290d614" />
 <img width="300" alt="dark-mode-english" src="https://github.com/user-attachments/assets/9ca4f436-c19a-4d46-a2b9-0167e4c1dd2d" />
+
+###### This project is tested with BrowserStack
 
 
