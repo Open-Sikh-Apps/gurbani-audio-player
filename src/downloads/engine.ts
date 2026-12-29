@@ -65,14 +65,14 @@ import { isSavedDataUnreadable } from "@/state/saved-data";
 
 // Catalogue byteSize can undershoot; 50 MB keeps enqueue from filling the last of the disk.
 const STORAGE_MARGIN_BYTES = 50 * 1024 * 1024;
-const NOTIFY_THROTTLE_MS = 800;
+// iOS re-posts the whole notice instead of moving a bar, so update it less often.
+const NOTIFY_THROTTLE_MS = Platform.OS === "ios" ? 3_000 : 800;
 // Android UIDT: starting more than this fails silently. iOS stays 1 always so
 // lock-screen play after a paused dump cannot run 3 CDN transfers next to AVPlayer.
 const MAX_PARALLEL_DOWNLOADS = 3;
 const PROGRESS_INTERVAL_MS = 1000;
 const PROGRESS_MIN_BYTES = 1_048_576;
 
-let pendingAlbumNoticeId: string | null = null;
 const iosIndeterminateAlbumIds = new Set<string>();
 const iosIndeterminateTrackIds = new Set<string>();
 
@@ -84,21 +84,12 @@ function iosPlaybackBusy(): boolean {
   return status.playing || status.buffering;
 }
 
-/** Percent / done-total only while paused with a live media session; else "Downloading…". */
+/** iOS suspends JS in the background unless audio plays; a count posted then would freeze. */
 function iosCanShowDownloadProgress(): boolean {
-  if (Platform.OS !== "ios") {
-    return false;
-  }
-  const status = usePlaybackStore.getState();
-  return Boolean(status.session) && !status.playing && !status.buffering;
-}
-
-function iosProgressGateFromStatus(status: {
-  session: unknown;
-  playing: boolean;
-  buffering: boolean;
-}): boolean {
-  return Boolean(status.session) && !status.playing && !status.buffering;
+  return (
+    Platform.OS === "ios" &&
+    (AppState.currentState !== "background" || iosPlaybackBusy())
+  );
 }
 
 function trackProgressPercent(trackId: string): number {
@@ -109,9 +100,8 @@ function trackProgressPercent(trackId: string): number {
   return (live.bytesDownloaded / live.bytesTotal) * 100;
 }
 
-/** Force-refresh every live shade after the iOS progress gate flips. */
+/** Force-refresh every live shade when iosCanShowDownloadProgress may have changed. */
 function refreshLiveDownloadNotices(): void {
-  pendingAlbumNoticeId = null;
   for (const notice of [...liveNotices.values()]) {
     if (notice.kind === "album") {
       void notifyAlbum(notice.albumId, true);
@@ -619,10 +609,8 @@ async function notifyAlbum(albumId: string, force = false): Promise<void> {
   if (total === 0) {
     return;
   }
-  // Idle (no session / JS suspended) or playing: one "Downloading…" post — a
-  // frozen done/total looks stuck. Percent resumes when paused with a session.
+  // JS is about to be suspended: one "Downloading…" post, a frozen count looks stuck.
   if (Platform.OS === "ios" && !iosCanShowDownloadProgress()) {
-    pendingAlbumNoticeId = albumId;
     if (iosIndeterminateAlbumIds.has(albumId) && !force) {
       return;
     }
@@ -660,10 +648,13 @@ async function notifyAlbum(albumId: string, force = false): Promise<void> {
     title: displayTitle,
     percent,
   });
+  const count = i18n.t("download.notificationAlbumBody", { done, total });
   await showProgressNotification({
     id,
     title: displayTitle,
-    body: i18n.t("download.notificationAlbumBody", { done, total }),
+    // iOS has no progress bar, and parts handed over on lock download together,
+    // so the count alone can stand still for minutes.
+    body: Platform.OS === "ios" ? `${count} · ${Math.round(percent)}%` : count,
     percent,
     albumId,
   });
@@ -679,7 +670,7 @@ async function notifyTrack(
 ): Promise<void> {
   const id = trackNotificationId(trackId);
   let notificationTitle: string;
-  if (Platform.OS === "ios") {
+  if (Platform.OS === "ios" && reciterName) {
     notificationTitle = `${title} · ${reciterName}`;
   } else {
     notificationTitle = title;
@@ -1852,6 +1843,9 @@ function hookDownloadResumeOnActive(): void {
     appStateHooked = true;
     AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        if (Platform.OS === "ios") {
+          refreshLiveDownloadNotices();
+        }
         if (Platform.OS === "ios" && iosPlaybackBusy()) {
           enqueueLeftoverInFlight();
           return;
@@ -1875,7 +1869,7 @@ function hookDownloadResumeOnActive(): void {
             void drainPump();
           }
         });
-        // Idle / playing: JS will suspend — leave "Downloading…" not a frozen count.
+        // No audio: JS will suspend — leave "Downloading…" not a frozen count.
         if (!iosCanShowDownloadProgress() && liveNotices.size > 0) {
           refreshLiveDownloadNotices();
         }
@@ -1904,21 +1898,15 @@ function hookDownloadResumeOnActive(): void {
       usePlaybackStore.subscribe((state, prev) => {
         const wasBusy = prev.playing || prev.buffering;
         const isBusy = state.playing || state.buffering;
-        const wasCanShow = iosProgressGateFromStatus(prev);
-        const canShow = iosProgressGateFromStatus(state);
         if (wasBusy && !isBusy) {
           flushDeferredDownloadsPersist();
           void mutex.runExclusive(async () => {
             await kickIosDownloadsAfterPlayback();
           });
         }
-        // Shade body: percent / done-total only when paused with a live session.
-        if (wasCanShow !== canShow && liveNotices.size > 0) {
+        // Pausing or playing from the lock screen decides whether JS stays alive.
+        if (wasBusy !== isBusy && iosBackgrounded() && liveNotices.size > 0) {
           refreshLiveDownloadNotices();
-        } else if (!wasCanShow && canShow && pendingAlbumNoticeId) {
-          const albumId = pendingAlbumNoticeId;
-          pendingAlbumNoticeId = null;
-          void notifyAlbum(albumId, true);
         }
         if (state.currentTrackId === prev.currentTrackId) {
           return;
