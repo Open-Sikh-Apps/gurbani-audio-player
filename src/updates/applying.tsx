@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FullWindowOverlay } from "react-native-screens";
 
 import { useChrome } from "@/hooks/use-chrome";
 import {
@@ -229,7 +230,7 @@ export function OtaApplyingOverlay() {
   if (!mounted) {
     return null;
   }
-  return (
+  const overlay = (
     <Animated.View
       pointerEvents={applying ? "auto" : "none"}
       style={{
@@ -248,5 +249,12 @@ export function OtaApplyingOverlay() {
         message={t("ota.applying")}
       />
     </Animated.View>
+  );
+  // iOS presents Settings as a native modal above this tree; without its own window the
+  // overlay sits behind it and Update looks like it did nothing.
+  return Platform.OS === "ios" ? (
+    <FullWindowOverlay>{overlay}</FullWindowOverlay>
+  ) : (
+    overlay
   );
 }
