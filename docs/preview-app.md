@@ -55,8 +55,8 @@ The installed app must be **older** than the update, so build before merging wha
    npm run ota:publish:preview
    ```
 
-5. Close the app fully and open it again, or use **Settings → Check for update**.
-6. Check that the change is there, the bookmark and settings survived, and the download resumes.
+5. With audio paused and no downloads running, close the app fully and open it again. On Android use **Force stop** in the system's app settings: swiping the app away can leave it running, and then it does not look for updates. **Settings → Check for update** also works.
+6. Check that the change is there, and the bookmark, settings and finished downloads survived. Updating cancels unfinished downloads; check that you can start them again.
 
 If it passes, merge `dev` into `main`. From a clean `main`, publish to store users:
 
