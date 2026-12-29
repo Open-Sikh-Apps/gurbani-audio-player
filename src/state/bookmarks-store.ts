@@ -88,12 +88,11 @@ export const useBookmarksStore = create<BookmarksState>()(
       storage: createJSONStorage(() => bookmarksStateStorage),
       // byAlbumId is derived; persisting it would drift from items after a partial write.
       partialize: (state) => ({ items: state.items }),
-      onRehydrateStorage: () => (state) => {
-        if (!state) {
-          return;
-        }
-        // Persist skipped byAlbumId; rebuild it or album screens see {}.
-        useBookmarksStore.setState(withIndex(state.items));
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<Pick<BookmarksState, "items">> | undefined;
+        // Rebuild byAlbumId here, not in onRehydrateStorage: MMKV loads synchronously,
+        // before `useBookmarksStore` is assigned, so a callback using it throws.
+        return { ...current, ...withIndex(saved?.items ?? current.items) };
       },
     },
   ),
