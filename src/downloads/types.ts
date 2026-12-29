@@ -43,7 +43,7 @@ export type AlbumBatchSnapshot = {
 
 export type DownloadSnackbar = {
   id: number;
-  kind: "startedTrack" | "startedTracks" | "addedTracks" | "pausedForPlayback";
+  kind: "startedTrack" | "startedTracks" | "addedTracks";
   count: number;
 };
 

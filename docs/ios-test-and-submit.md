@@ -215,7 +215,7 @@ This iPad is **Wi‑Fi only**, so do not try to prove cellular-download policy h
 **Downloads, helpers, settings**
 
 - [x] Download all / one track; progress notifications; downloaded icons.
-- [x] **Play while a batch is running (iOS):** start Download all on an album still on CDN, play a streaming row that is not among the last few undownloaded tracks. Stay on Now Playing ≥20s: scrubber/Back/pause work. Shade **Downloading…** not a stuck count. iOS downloads stay **1-wide** even when paused. Lock while playing: unheld leftover continues. Pause → lock → play from lock screen: UI live after unlock. Force-quit while playing, reopen: leftovers continue. Kill + wifi-on must not crash. Full steps: [manual-test-plan.md](./manual-test-plan.md) §4.
+- [x] **Play while a batch is running (iOS):** start Download all on an album still on CDN, play a streaming row that is not among the last few undownloaded tracks. Stay on Now Playing ≥20s: scrubber/Back/pause work. Shade **Downloading…** not a stuck count. iOS downloads stay **1-wide** even when paused. Lock while playing: leftover continues. Pause → lock → play from lock screen: UI live after unlock. Force-quit while playing, reopen: leftovers continue. Kill + wifi-on must not crash. Full steps: [manual-test-plan.md](./manual-test-plan.md) §4.
 - [x] y Bookmarks,  y History,  y sleep timer, y read along (disabled offline).
 - [x] Theme, language, Simple mode.
 - [x] Give feedback mail / copy fallback.

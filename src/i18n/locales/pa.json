@@ -190,8 +190,6 @@
     "startedTracks_other": "{{count}} ਭਾਗ ਡਾਊਨਲੋਡ ਹੋ ਰਹੇ ਹਨ",
     "addedTracks_one": "{{count}} ਭਾਗ ਡਾਊਨਲੋਡ ਵਿੱਚ ਜੋੜਿਆ ਗਿਆ",
     "addedTracks_other": "{{count}} ਭਾਗ ਡਾਊਨਲੋਡ ਵਿੱਚ ਜੋੜੇ ਗਏ",
-    "pausedWhilePlaying": "ਆਡੀਓ ਚਲਣ ਕਰਕੇ ਡਾਊਨਲੋਡ ਰੋਕੇ ਗਏ ਹਨ",
-    "pausedWhilePlayingTrack": "ਡਾਊਨਲੋਡ ਰੋਕਿਆ ਗਿਆ",
     "notificationChannel": "ਡਾਊਨਲੋਡ",
     "notificationAlbum": "ਐਲਬਮ ਡਾਊਨਲੋਡ ਹੋ ਰਹੀ ਹੈ",
     "notificationAlbumBody": "{{total}} ਵਿੱਚੋਂ {{done}} ਭਾਗ",
